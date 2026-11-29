@@ -4022,7 +4022,7 @@ function runDiagnostics() {
         try {
             // Minimal geocode call — no directions quota consumed
             const resp = UrlFetchApp.fetch(
-                'https://api.openrouteservice.org/geocode/search?api_key=' + orsKey +
+                'https://api.heigit.org/pelias/v1/search?api_key=' + orsKey +
                 '&text=Wellington+New+Zealand&size=1',
                 { method: 'get', muteHttpExceptions: true }
             );
@@ -4712,7 +4712,7 @@ function getOrsVersion_(apiKey) {
     for (const v of versions) {
         try {
             const resp = UrlFetchApp.fetch(
-                `https://api.openrouteservice.org/${v}/directions/driving-car?api_key=${apiKey}&start=174.776,-41.286&end=174.777,-41.287`,
+                `https://api.heigit.org/openrouteservice/${v}/directions/driving-car?api_key=${apiKey}&start=174.776,-41.286&end=174.777,-41.287`,
                 { method: 'get', muteHttpExceptions: true }
             );
             const code = resp.getResponseCode();
@@ -4737,7 +4737,7 @@ function getRouteDistance(start, end) {
 
     const v = getOrsVersion_(CONFIG.ORS_API_KEY);
     if (!v) return null;
-    const url = `https://api.openrouteservice.org/${v}/directions/driving-car?api_key=${CONFIG.ORS_API_KEY}&start=${p1}&end=${p2}`;
+    const url = `https://api.heigit.org/openrouteservice/${v}/directions/driving-car?api_key=${CONFIG.ORS_API_KEY}&start=${p1}&end=${p2}`;
     const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
     
     if (response.getResponseCode() === 200) {
@@ -5771,7 +5771,7 @@ function _formsGps_(sheet, rowNum, p) {
 // watched from outside by Healthchecks.io (Layer 1), and no property is written on the minute run.
 
 /** Stamp of the template file itself (CONFIG.VERSION is injected by the Factory and can differ). */
-const TEMPLATE_BUILD = 'backend__67_';
+const TEMPLATE_BUILD = 'backend__68_';
 
 /**
  * How often each background job should succeed. maxHours is how late counts as STALE.
@@ -8172,7 +8172,7 @@ function _orsTrailBody_(coords, strict) {
 function _orsTrailFetch_(v, coords, strict) {
     try {
         const response = UrlFetchApp.fetch(
-            `https://api.openrouteservice.org/${v}/directions/driving-car`,
+            `https://api.heigit.org/openrouteservice/${v}/directions/driving-car`,
             {
                 method: 'post',
                 contentType: 'application/json; charset=utf-8',
