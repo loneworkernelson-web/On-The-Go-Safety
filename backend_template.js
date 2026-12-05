@@ -610,7 +610,10 @@ const SETTINGS_DEFAULTS   = [      // [key, default value, note] - added to the 
     ['WORKER_WARN_QUIET_W2_MINS', 6, 'Standard visits and trips: the "check in now" reminder goes only if nothing has been heard from the phone for more than this many minutes (0 to 30; 0 = always send).'],
     ['AUDIT_KEEP_DAYS', 7, 'Days of Audit rows kept (1 to 90). The Audit tab is a debugging trail - Visits and Forms are the permanent records. Trimmed daily before the Health email.'],
     ['AUDIT_MAX_ROWS', 10000, 'Most Audit rows kept (1000 to 50000). Older rows beyond AUDIT_KEEP_DAYS or beyond this number - whichever limit is reached first - are removed daily.'],
-    ['ADMIN_ALERT_TOPIC', '', 'Optional. An ntfy topic for the System Administrator (letters, digits, - and _). Problems that stop the server watching a visit - for example an unreadable due time, or the escalation engine stopping (__60_) - are pushed here as well as emailed. Blank = email only (backend __59_).']
+    ['ADMIN_ALERT_TOPIC', '', 'Optional. An ntfy topic for the System Administrator (letters, digits, - and _). Problems that stop the server watching a visit - for example an unreadable due time, or the escalation engine stopping (__60_) - are pushed here as well as emailed. Blank = email only (backend __59_).'],
+    ['ADMIN_CONTACT_NAME', '', 'Optional. Your administrator\'s name, shown to workers in Help and support (backend __71_). Blank = not shown.'],
+    ['ADMIN_CONTACT_EMAIL', '', 'Optional. The administrator\'s email address, shown to workers in Help and support (backend __71_).'],
+    ['ADMIN_CONTACT_PHONE', '', 'Optional. The administrator\'s phone number, shown to workers in Help and support. Type a \' first so Sheets keeps the leading 0 or + (backend __71_).']
 ];
 const WARN_TEST_BUSY_MSG  = 'Test not sent - please try again in a minute.';
 // __49_ (session 99, R60): when the server last heard from the phone on this visit row. Cols AD / AE are R03's.
@@ -935,6 +938,7 @@ function _busyPathAlert_(p) {
                             if (isCriticalOverdue && !isNaN(due.getTime()) && new Date() >= due) {
                                 alertPayload['Alarm Status'] = 'EMERGENCY - CRITICAL TIMING BREACH';
                             }
+                            if (_alarmRank_(st) === 5) alertPayload['Row Under Duress'] = 'true';   // __72_ (S211-D2)
                         }
                         break;
                     }
@@ -1202,7 +1206,7 @@ function generateWorkerTravelReport() {
 
   // ── Build header row ─────────────────────────────────────────────────────────
   const FIXED_HEADERS = ["Worker Name", "Date", "Site Name", "Company", "From", "To", "Total km", "Distance method"];   // __51_ (R55)
-  const allHeaders    = FIXED_HEADERS.concat(extraKeys.map(toTitleCase));
+  const allHeaders    = FIXED_HEADERS.concat(extraKeys.map(toTitleCase)).concat(['Check route']);   // __69_ (S132-1): last column
   const numCols       = allHeaders.length;
 
   // Title
@@ -1226,7 +1230,8 @@ function generateWorkerTravelReport() {
       if (typeof val === 'boolean') return val ? 'Yes' : 'No';
       return String(val);
     });
-    return fixed.concat(extra);
+    const _rl = _travelRouteLink_(t.json['_disttrail']);   // __69_ (S132-1): keys were lower-cased in pass 1
+    return fixed.concat(extra).concat([_rl ? '=HYPERLINK("' + _rl + '","Check route")' : '']);
   });
 
   reportSheet.getRange(3, 1, rows.length, numCols).setValues(rows);
@@ -1249,6 +1254,9 @@ function generateWorkerTravelReport() {
   var methodNote = reportSheet.getRange(5 + rows.length, 1);
   methodNote.setValue('Distance method: how the worker app worked the km figure out. The worker can overwrite the figure after the app has calculated it; from worker build __24_ the column says when the reported km differs from the calculated one.');
   methodNote.setFontStyle('italic');
+  // __69_ (S132-1): what the link is, and its limit
+  reportSheet.getRange(6 + rows.length, 1).setValue('Check route: opens Google Maps with the trip\'s first and last GPS points and up to 8 points between them. ' +
+    'Google draws its own route through those points, so it is a guide for checking a figure, not proof of the road driven.').setFontStyle('italic');
   ui.alert("Travel Report generated — " + trips.length + " trip(s) for " + monthStr + ".");
 }
 
@@ -1399,6 +1407,8 @@ function handleWorkerPost(p) {
     if (p.idempotencyKey && _idemSeen_(p.idempotencyKey)) {
         // Duplicate delivery — ack (doPost returns success) without writing to the sheet.
         console.log('Outbox dedup: discarding duplicate key ' + p.idempotencyKey);
+        _audit_('handleWorkerPost:duplicate-ignored', p['Worker Name'], '', '', '', String(p['Alarm Status'] || ''), p.idempotencyKey,
+                'a repeat of a post already saved - ignored');   // __69_ (F135-1)
         return;
     }
     // ── END IDEMPOTENCY GUARD ────────────────────────────────────────────────
@@ -1437,11 +1447,11 @@ function handleWorkerPost(p) {
     // __47_: a Note to Self is private - its photos and signature are not saved to Drive (they sat there link-shared and
     // were never removed). The email to the worker still carries them inline from the payload.
     if (!isNoteToSelf) {
-        if(p['Photo 1']) p1 = saveImage(p['Photo 1'], workerName);
-        if(p['Photo 2']) p2 = saveImage(p['Photo 2'], workerName);
-        if(p['Photo 3']) p3 = saveImage(p['Photo 3'], workerName);
-        if(p['Photo 4']) p4 = saveImage(p['Photo 4'], workerName);
-        if(p['Signature']) sig = saveImage(p['Signature'], workerName, true);
+        if(p['Photo 1']) p1 = saveImage(p['Photo 1'], workerName, false, templateName);   // __69_ (R31): the form name in the file name
+        if(p['Photo 2']) p2 = saveImage(p['Photo 2'], workerName, false, templateName);
+        if(p['Photo 3']) p3 = saveImage(p['Photo 3'], workerName, false, templateName);
+        if(p['Photo 4']) p4 = saveImage(p['Photo 4'], workerName, false, templateName);
+        if(p['Signature']) sig = saveImage(p['Signature'], workerName, true, templateName);
     }
 
     const ts = new Date();
@@ -1455,11 +1465,10 @@ function handleWorkerPost(p) {
     if (hasFormData) {
         try {
             const reportObj = JSON.parse(p['Visit Report Data']);
-            if (CONFIG.GEMINI_API_KEY && CONFIG.GEMINI_API_KEY.length > 10) {
-                polishedNotes = smartScribe(reportObj, templateName, p['Notes']);
-            }
+            // __69_ (S180-2, S180-6): the AI Scribe moved to processFormEmail - after the lock, email only. The sheet keeps the notes.
             for (let key in reportObj) {
-                if (/km|mil|dist|odo/i.test(key)) { 
+                if (String(key).charAt(0) === '_') continue;   // __69_ (S183-F1): a blank km answer read _distBreadcrumbs (the GPS point count)
+                if (/(?:^|[^a-z])(?:km|kms|mil|miles?|mileage|dist|distances?|odo|odometers?)(?![a-z])/i.test(key)) {   // __70_ (S185R2-N6): whole words - not Family, Odour
                     let val = parseFloat(reportObj[key]);
                     if (!isNaN(val)) { distanceValue = val; break; }
                 }
@@ -1586,6 +1595,7 @@ function handleWorkerPost(p) {
                         const _existingStatus = String(rowData[10]).toUpperCase();
                         const _incomingStatus = (p['Alarm Status'] || '').toUpperCase();
                         const _existingRank   = _alarmRank_(_existingStatus);
+                        if (_existingRank === 5) p['Row Under Duress'] = 'true';   // __72_ (S211-D2): read by triggerAlerts (overdue alerts only)
                         const _existingIsHigh = _existingRank >= 2;
                         const _incomingClears = !!_pinClearNote || ['USER_SAFE', 'EXTENDED', 'DEPARTED', 'COMPLETED'].some(s => _incomingStatus.includes(s));
                         const _incomingIsLow  = !_incomingClears && _alarmRank_(_incomingStatus) < _existingRank;
@@ -1626,6 +1636,13 @@ function handleWorkerPost(p) {
                                     : _isRoutineNoK ? 'routine status - col K not written (item 8)'
                                     : criticalBridgeSuppressed ? 'Critical Timing ladder already started - col K not written'
                                                              : 'A6 guard - lower-severity status not written over an alarm');
+                        }
+                        // __72_ (S211-N1): col K kept a higher alarm (DURESS, PANIC, SOS), so the claim above did not run and the ladder
+                        // sent step 1 a second time. Claim it here; a failed claim leaves _mergeMark null and the ladder sends it (a duplicate
+                        // beats a miss). Never together with the claim above: that branch needs !(_existingIsHigh && _incomingIsLow).
+                        if (_mergedBreachDue && _existingIsHigh && _incomingIsLow) {
+                            const _cv72 = _ladderMemClaim_(sheet, targetRow, _mergedBreachDue, 1, 'handleWorkerPost:merge-k-kept', workerName);
+                            if (_cv72) _mergeMark = { rowNum: targetRow, worker: workerName, claimVal: _cv72 };
                         }
                         // __43_ (F86-8): 0 km is a real value (a stationary trip). The falsy check used to skip it.
                         if (distanceValue !== '' && distanceValue !== null && distanceValue !== undefined && distColIdx > -1) sheet.getRange(targetRow, distColIdx + 1).setValue(_cell_(distanceValue));
@@ -1813,9 +1830,17 @@ function _queueImmediateAlert_(p, mergeMark) {
     });
 }
 
-/** A1 - has this outbox idempotency key already been fully processed? */
+/**
+ * A1 - has this outbox idempotency key already been fully processed? __69_ (C1-lite, S183-F5): the 500 short hashes in
+ * IDEM_KEYS_V2 first, then the old 100-key list IDEM_KEYS_V1 (read only, never written again). Fails open - a duplicate row
+ * is better than a dropped event.
+ */
 function _idemSeen_(key) {
     if (!key) return false;
+    try {
+        const v2 = String(sp.getProperty(IDEM_V2_KEY) || '');
+        if (v2 && (',' + v2 + ',').indexOf(',' + _idemHash_(key) + ',') > -1) return true;
+    } catch (e) { console.warn('IDEM V2 read failed: ' + e); }
     try {
         const seen = JSON.parse(sp.getProperty('IDEM_KEYS_V1') || '[]');
         return seen.includes(key);
@@ -1838,11 +1863,14 @@ function _idemRegister_(key) {
 function _idemRegisterNow_(key) {
     if (!key) return;
     try {
-        const seen = JSON.parse(sp.getProperty('IDEM_KEYS_V1') || '[]');
-        if (seen.includes(key)) return;
-        seen.push(key);
-        if (seen.length > 100) seen.splice(0, seen.length - 100);
-        sp.setProperty('IDEM_KEYS_V1', JSON.stringify(seen));
+        // __69_ (C1-lite): a short hash per key, the newest 500 kept (about 6 KB, under the 9 KB limit). V1 is no longer written.
+        const h = _idemHash_(key);
+        const cur = String(sp.getProperty(IDEM_V2_KEY) || '');
+        const list = cur ? cur.split(',') : [];
+        if (list.indexOf(h) > -1) return;
+        list.push(h);
+        if (list.length > IDEM_V2_MAX) list.splice(0, list.length - IDEM_V2_MAX);
+        sp.setProperty(IDEM_V2_KEY, list.join(','));
     } catch (e) { console.warn('IDEM register failed: ' + e); }
 }
 /**
@@ -1869,6 +1897,7 @@ function processFormEmail(p, reportObj, polishedNotes, p1, p2, p3, p4, sig) {
     const safeTName = templateName.trim().toLowerCase();
     
     let recipientEmail = "";
+    let _aiCell = '', _aiHdr = '';   // __69_ (S180-2): Templates column AJ "AI Scribe" for this form, and its heading
     
     // Audit Fix: Mandatory Worker Routing for Private Notes
     if (safeTName === 'note to self') {
@@ -1878,6 +1907,7 @@ function processFormEmail(p, reportObj, polishedNotes, p1, p2, p3, p4, sig) {
         for (let i = 1; i < tData.length; i++) {
             if (tData[i][1] && tData[i][1].toString().trim().toLowerCase() === safeTName) {
                 recipientEmail = tData[i][3]; 
+                _aiCell = tData[i][35]; _aiHdr = tData[0][35];   // __69_ (S180-2): column AJ
                 break;
             }
         }
@@ -1887,6 +1917,8 @@ function processFormEmail(p, reportObj, polishedNotes, p1, p2, p3, p4, sig) {
         console.warn("No valid recipient found for email routing.");
         return;
     }
+    // __69_ (S180-2, S180-5, S180-6, R14): the AI Scribe - after the lock, email only, and only when every rule in _aiScribeFor_ holds.
+    const _ai = _aiScribeFor_(p, reportObj, polishedNotes, safeTName, _aiCell, _aiHdr);   // { text } or null; never throws
 
     const inlineImages = {};
     const imgTags = [];
@@ -1947,7 +1979,7 @@ function processFormEmail(p, reportObj, polishedNotes, p1, p2, p3, p4, sig) {
         <p style="color:#666;font-size:12px;">Worker: ${_h_(p['Worker Name'])} | Sent: ${_fmtLocal_(new Date(), 'dd/MM/yyyy, h:mm:ss a')}</p>
         <hr style="border:0;border-top:1px solid #eee;margin:20px 0;">
         
-        <div style="background:#f9fafb;padding:15px;border-radius:8px;margin-bottom:20px;border-left:4px solid #1e40af;">
+        ${_ai ? _aiEmailBlock_(_ai.text) : ''}<div style="background:#f9fafb;padding:15px;border-radius:8px;margin-bottom:20px;border-left:4px solid #1e40af;">
             <p style="white-space:pre-wrap;margin:0;font-size:14px;line-height:1.6;">${_h_(polishedNotes)}</p>
         </div>
         
@@ -1958,6 +1990,7 @@ function processFormEmail(p, reportObj, polishedNotes, p1, p2, p3, p4, sig) {
     const skipKeys = new Set(['Signature', 'GPS', 'Last Known GPS', 'Photo 1', 'Photo 2', 'Photo 3', 'Photo 4']);
     for (const [key, value] of Object.entries(reportObj)) {
         if (skipKeys.has(key)) continue;
+        if (String(key).charAt(0) === '_') continue;   // __69_ (S180-3, S132-2): internal fields (distance evidence, the route) stay in the sheet
         if (typeof value === 'string' && value.startsWith('data:')) continue;
         html += `<tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 0;font-size:13px;color:#6b7280;width:40%;">${_h_(key)}</td><td style="padding:8px 0;font-size:13px;font-weight:600;color:#111827;">${_h_(`${value}`)}</td></tr>`   // __61_ (F118-1);
     }
@@ -2167,6 +2200,8 @@ function _logSmsResult_(to, body, parsed, isNetworkError) {
     } catch (sheetErr) {
         Logger.log('[SMS] Could not write to SMS Log sheet: ' + sheetErr.toString());
     }
+    // __69_ (S177-T2): counted in the daily health email (no number recorded - the last 3 digits only)
+    _svcFail_('sms', '', status + (errorMsg ? ' - ' + String(errorMsg).substring(0, 80) : '') + ' (to ...' + String(to == null ? '' : to).replace(/\D/g, '').slice(-3) + ')');
 }
 
 /**
@@ -2413,6 +2448,9 @@ function triggerAlerts(p, type) {
     // out now - at send time - so a late or re-sent alert shows the true figure. Missed-check-in alerts only: never
     // PANIC/SOS/DURESS/TEST, and nothing before the due time (a Critical Timing welfare miss).
     const _isOverdueFamily = !/DURESS|PANIC|SOS|TEST_ALERT/.test(status) && /OVERDUE|EMERGENCY|CRITICAL TIMING/.test(status);
+    // __72_ (S211-D2, Russell 5 Dec): an overdue alert for a visit row that holds a DURESS - no tap-to-call, no "Call worker"
+    // button, and the R45 duress call line in the push and the email. Set by _escalationPayload_, handleWorkerPost, _busyPathAlert_.
+    const _duressRow72 = _isOverdueFamily && String(p['Row Under Duress'] || '') === 'true';
     const _dueAt     = _alertDue_(p['Anticipated Departure Time']);
     const _nowMs     = new Date().getTime();
     const _overMin   = (_isOverdueFamily && _dueAt && _nowMs >= _dueAt.getTime()) ? Math.floor((_nowMs - _dueAt.getTime()) / 60000) : null;
@@ -2620,6 +2658,7 @@ function triggerAlerts(p, type) {
             noteToContact = `The safety app asked ${_hWorkerFirst} "Are you OK?" at ${_wfClock} and there was no answer. Before calling emergency services, consider that the phone may be out of reach, out of coverage or flat - try calling, texting and the site first.`;
         }
     }
+    if (_duressRow72) actionSteps = `<li><strong>${_h_(_duressCallLine)}</strong></li>` + actionSteps;   // __72_ (S211-D2)
     const headerEmoji = status.includes('TEST_ALERT') ? '🧪' : '🚨';
 
     // __46_ (R36, Decision 3): plain hyphens in every label; on an overdue alert the overdue time leads the ntfy title,
@@ -2646,9 +2685,9 @@ function triggerAlerts(p, type) {
     // Labels: no commas or semicolons (Actions separators); the map comma is sent as %2C. No Click on a TEST alert.
     const _ntfyExtra = {};
     // __47_ (R45): no tap-to-call on DURESS - a stray tap must not ring the worker's phone in front of a threat.
-    if (workerPhoneTel && !status.includes('TEST_ALERT') && !status.includes('DURESS')) _ntfyExtra.click = 'tel:' + workerPhoneTel;
+    if (workerPhoneTel && !status.includes('TEST_ALERT') && !status.includes('DURESS') && !_duressRow72) _ntfyExtra.click = 'tel:' + workerPhoneTel;   // __72_
     const _ntfyActs = [];
-    if (workerPhoneTel) _ntfyActs.push('view, ' + _ntfyLabel_('📞 Call worker', 'Call worker') + ', tel:' + workerPhoneTel);
+    if (workerPhoneTel && !_duressRow72) _ntfyActs.push('view, ' + _ntfyLabel_('📞 Call worker', 'Call worker') + ', tel:' + workerPhoneTel);
     if (hasValidGps) _ntfyActs.push('view, ' + _ntfyLabel_('📍 Map', 'Map') + ', https://maps.google.com/?q=' + gpsLat + '%2C' + gpsLng);
     else if (_siteFix) _ntfyActs.push('view, ' + _ntfyLabel_('📍 Site map', 'Site map') + ', ' + _siteMapUrl);   // __47_ (R51)
     if (_ntfyActs.length) _ntfyExtra.actions = _ntfyActs.join('; ');
@@ -2666,7 +2705,7 @@ function triggerAlerts(p, type) {
     // __60_ (R78, Russell 5 Nov): the 3 words of the live fix, through the proxy (it gives up after 3 s); one message either way
     const _w3wPush = hasValidGps ? _w3wForPush_(gpsLat, gpsLng, workerName) : null;
     const ntfyMessage = [
-        status.includes('DURESS') ? _duressCallLine : '',   // __47_ (R45)
+        (status.includes('DURESS') || _duressRow72) ? _duressCallLine : '',   // __47_ (R45); __72_ (S211-D2)
         _idleRep === 3 ? `Final notice: the alarm raised${_idleClock ? ' at ' + _idleClock : ''} is still not cleared. No further alerts will be sent.` :   // __63_ (BE1)
         _idleRep === 2 ? `Second alert: the alarm raised${_idleClock ? ' at ' + _idleClock : ''} is still not cleared.` : '',
         _wfAt ? `Did not answer a welfare check at ${_wfClock}${_wfMin >= 1 ? ' (' + _wfMin + ' min ago)' : ''}. Call ${workerFirst} now.` :   // __50_ (R03)
@@ -2709,8 +2748,10 @@ function triggerAlerts(p, type) {
         { topic: _alertEscNtfy,  name: p['Escalation Contact Name'] }
     ].filter(c => c.topic && c.topic.trim());
 
+    const _pushFails = [];   // __69_ (S177-Q1, S177-T2): failed contact pushes, recorded after this alert's last send
     ntfyContacts.forEach(c => {
-        _sendNtfy(c.topic, _alertTitle, ntfyMessage, ntfyPriority, ntfyTags, _ntfyExtra);   // __46_ (R36, R40)
+        const _pr = _sendNtfy(c.topic, _alertTitle, ntfyMessage, ntfyPriority, ntfyTags, _ntfyExtra);   // __46_ (R36, R40)
+        if (!_pr || !_pr.ok) _pushFails.push({ who: c.topic === _alertEmgNtfy ? 'primary' : 'escalation', r: _pr });
     });
 
     // ── BUILD HTML EMAIL ───────────────────────────────────────────────────
@@ -2858,6 +2899,10 @@ function triggerAlerts(p, type) {
         Logger.log('[SMS] Preparing to send. Body: "' + smsBody + '"');
         numbers.forEach(num => { try { _sendSms_(num, smsBody); } catch(e) { _logSmsResult_(num, smsBody, e.toString(), true); } });
     }
+    // __69_ (S177-Q1, S177-T2): after the last send - every failed push to a contact is recorded (never for a TEST).
+    if (_pushFails.length && !status.includes('TEST_ALERT'))
+        _pushFailRecord_('alarmpush', workerName, _pushFails, _alertTitle,
+                         { primary: /@/.test(String(p['Emergency Contact Email'] || '')), escalation: /@/.test(String(p['Escalation Contact Email'] || '')) });
 
 }
 
@@ -3443,6 +3488,7 @@ function _sendHealthEmailImpl_(trim) {
               _jobBad.length + ' background job(s) need attention.</strong> Alerts to contacts are not affected by these jobs, but something that should be running is not. Check Apps Script &gt; Triggers and Executions.</div>'
             : '');
     const _healthProblems = _jobBad.length > 0 || _eng.level === 'STALE' || _eng.level === 'NEVER';
+    const _svc = _svcHealth_(now, failCount);   // __69_ (S177-T2, S176): "Outside services" - never throws
 
     // --- 3. Build HTML email ---
     const statusColour = (val, bad) => `color:${val > 0 && bad ? '#c0392b' : val > 0 ? '#e67e22' : '#27ae60'}`;
@@ -3505,6 +3551,8 @@ function _sendHealthEmailImpl_(trim) {
       </tr>
     </table>
 
+    ${_svc.html}
+
     ${_jobSectionHtml}
 
     <h3 style="margin:20px 0 12px;font-size:15px;color:#1e3a5f">Open Visits Older Than 24 Hours <em style="font-weight:normal;font-size:13px;color:#888">(likely missed departures)</em></h3>
@@ -3553,8 +3601,9 @@ function _sendHealthEmailImpl_(trim) {
         ? CONFIG.HEALTH_EMAIL
         : Session.getEffectiveUser().getEmail();
 
-    const subject = `${stalledVisits.length > 0 || failCount > 0 || _healthProblems ? '⚠️' : '✅'} OTG Health Report — ${CONFIG.ORG_NAME} — ${Utilities.formatDate(now, tz, "dd MMM yyyy")}`;
+    const subject = `${stalledVisits.length > 0 || failCount > 0 || _healthProblems || _svc.bad ? '⚠️' : '✅'} OTG Health Report — ${CONFIG.ORG_NAME} — ${Utilities.formatDate(now, tz, "dd MMM yyyy")}`;
 
+    _svcPrune_(now);   // __70_ (S185R1-F1): before the send (as the Audit trim, R62) - a failed email must not stop the tidy-up. Over 48 h only.
     MailApp.sendEmail({ to: recipient, subject: subject, htmlBody: html });
 
     // --- 5. Reset daily fail counter now that it's been reported ---
@@ -3981,32 +4030,28 @@ function runDiagnostics() {
             'GEMINI_API_KEY not configured. Smart Scribe (AI visit note polishing) is disabled.');
     } else {
         try {
-            const model = getGeminiModel_(geminiKey);
-            if (!model) {
+            // __69_ (S180-5, R14): the same chooser and 404 fallback the AI Scribe uses; the model chosen and why is shown.
+            const _ch = _geminiChoose_(geminiKey, false, true);   // __70_ (S185R2-N4b): Diagnostics does not re-save the 6-hour model memory
+            const _cand = (_ch.candidates && _ch.candidates.length) ? ' (candidates: ' + _ch.candidates.slice(0, 8).join(', ') + ')' : '';
+            if (!_ch.model) {
                 check('AI Scribe', 'Gemini API key', 'FAIL',
-                    'Could not resolve an available Gemini model. Key may be invalid, or the Generative Language API is not enabled for this project.');
+                    'Could not choose a Gemini model: ' + _ch.why + '. The key may be invalid, or the Generative Language API is not enabled for this project.');
             } else {
-                const resp = UrlFetchApp.fetch(
-                    'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey,
-                    {
-                        method: 'post',
-                        contentType: 'application/json',
-                        payload: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with the single word: OK' }] }] }),
-                        muteHttpExceptions: true
-                    }
-                );
-                const code = resp.getResponseCode();
-                if (code === 200) {
-                    check('AI Scribe', 'Gemini API key', 'PASS', 'Key valid — using model: ' + model + '.');
-                } else if (code === 403) {
+                const _g = _geminiGenerate_(geminiKey, 'Reply with the single word: OK', { model: _ch.model });
+                const _used = _g.model || _ch.model;
+                const _chosen = ' Model chosen: ' + _used + _cand + (_g.tried && _g.tried.length > 1 ? ' - ' + _g.tried[0] + ' was refused (HTTP 404), ' +
+                    (_g.ok ? 'so the next one was used' : 'and the next one (' + _g.tried[1] + ') also failed') : '') + '.';   // __70_ (S185R2-N4a)
+                if (_g.ok) {
+                    check('AI Scribe', 'Gemini API key', 'PASS', 'Key valid.' + _chosen + ' The AI summary runs only for forms with Yes in Templates column AJ.');
+                } else if (_g.code === 403) {
                     check('AI Scribe', 'Gemini API key', 'FAIL',
-                        'HTTP 403 — key invalid, or Generative Language API not enabled for this Google Cloud project.');
-                } else if (code === 429) {
+                        'HTTP 403 — key invalid, or Generative Language API not enabled for this Google Cloud project.' + _chosen);
+                } else if (_g.code === 429) {
                     check('AI Scribe', 'Gemini API key', 'WARN',
-                        'HTTP 429 — rate limit hit during diagnostic. Key is likely valid but quota is exhausted. Model resolved: ' + model + '.');
+                        'HTTP 429 — rate limit hit during diagnostic. Key is likely valid but quota is exhausted.' + _chosen);
                 } else {
                     check('AI Scribe', 'Gemini API key', 'WARN',
-                        'HTTP ' + code + ': ' + resp.getContentText().substring(0, 200));
+                        (_g.code ? 'HTTP ' + _g.code + ': ' + String(_g.body || '').substring(0, 200) : String(_g.why || 'no answer')) + _chosen);
                 }
             }
         } catch(e) { check('AI Scribe', 'Gemini API key', 'FAIL', 'Request failed: ' + e.toString()); }
@@ -4042,6 +4087,31 @@ function runDiagnostics() {
                     'HTTP ' + code + ': ' + resp.getContentText().substring(0, 200));
             }
         } catch(e) { check('Routing', 'ORS API key', 'FAIL', 'Request failed: ' + e.toString()); }
+    }
+
+    // ── 9b. TRIP TRAIL ROAD REQUEST AND WHAT3WORDS (__69_, S177-T3) ───────
+    Logger.log('── TRIP TRAIL AND WHAT3WORDS ──');
+    if (orsKey && !orsKey.includes('%%') && orsKey.length >= 10) {
+        try {
+            const _v9 = getOrsVersion_(orsKey);
+            if (!_v9) {
+                check('Routing', 'Trip trail request', 'FAIL', 'No directions API version answered, so the trail request a trip sends could not be made.');
+            } else {
+                const _t9 = _orsTrailFetch_(_v9, [[174.776, -41.286], [174.7765, -41.2865], [174.777, -41.287]], true);
+                if (_t9.km !== undefined) check('Routing', 'Trip trail request', 'PASS', 'The trail request a trip sends (strict, three fixed points in Wellington) answered ' + _t9.km + ' km.');
+                else check('Routing', 'Trip trail request', 'FAIL', 'The trail request a trip sends was refused: ' + _t9.err + '. Trips fall back to the start-to-end route or straight lines.');
+            }
+        } catch (e) { check('Routing', 'Trip trail request', 'FAIL', 'Request failed: ' + e.toString()); }
+    }
+    if (_w3wKey_()) {
+        try {
+            const _w9 = _w3wForPush_(-41.286, 174.776, 'diagnostics');
+            if (_w9.words) check('what3words', 'Lookup through the push route', 'PASS', 'Answered ///' + _w9.words + ' (' + _w9.how + (_w9.how === 'cache' ? ' - from the 6-hour memory, not a fresh lookup' : ', ' + _w9.ms + ' ms') + ').');
+            else if (_w9.how === 'no-proxy' || _w9.how === 'old-proxy') check('what3words', 'Lookup through the push route', 'WARN', 'No 3 words (' + _w9.how + ')' + (_w9.how === 'old-proxy' ? ' - upload proxy_ntfy__3_.php so the push can carry them.' : ' - no ntfy proxy is set, so the push cannot carry them.'));
+            else check('what3words', 'Lookup through the push route', 'FAIL', 'No 3 words (' + _w9.how + ', ' + _w9.ms + ' ms). Alerts still go out without them.');
+        } catch (e) { check('what3words', 'Lookup through the push route', 'FAIL', 'Request failed: ' + e.toString()); }
+    } else {
+        check('what3words', 'Lookup through the push route', 'SKIP', 'No what3words key - alerts go out without the 3 words.');
     }
 
     // ── 10. TRIGGERS ──────────────────────────────────────────────────────
@@ -4316,7 +4386,7 @@ function getGlobalForms() {
     return forms;
 }
 
-function saveImage(b64, workerName, isSignature) {
+function saveImage(b64, workerName, isSignature, formName) {   // __69_ (R31): formName optional
     if(!b64 || !CONFIG.PHOTOS_FOLDER_ID) return "";
     try {
         const blob = dataURItoBlob(b64);
@@ -4333,7 +4403,8 @@ function saveImage(b64, workerName, isSignature) {
         const timeStr = Utilities.formatDate(now, CONFIG.TIMEZONE, "yyyy-MM-dd_HH-mm");
         const safeName = (workerName || "Unknown").replace(/[^a-zA-Z0-9]/g, ''); 
         const type = isSignature ? "Signature" : "Photo";
-        const fileName = `${timeStr}_${safeName}_${type}_${Math.floor(Math.random()*100)}.jpg`;
+        const safeForm = String(formName || '').replace(/[^a-zA-Z0-9]/g, '').substring(0, 30);   // __69_ (R31)
+        const fileName = `${timeStr}_${safeName}_${safeForm ? safeForm + '_' : ''}${type}_${Math.floor(Math.random()*100)}.jpg`;
         blob.setName(fileName); 
         
         const file = targetFolder.createFile(blob);
@@ -4343,89 +4414,49 @@ function saveImage(b64, workerName, isSignature) {
 }
 
 /**
- * Resolves the best available Gemini model that supports generateContent.
- * Calls the ListModels endpoint so the system automatically adapts when
- * Google retires or adds models — no hardcoded model names to maintain.
- * Returns a model ID string (e.g. "gemini-2.0-flash") or null on failure.
+ * __69_ (S180-5): the model name only, for any caller that wants just that. The rule is _geminiChoose_ (version-sorted,
+ * stable Flash names, 6-hour cache not used here).
  */
 function getGeminiModel_(apiKey) {
-    try {
-        const resp = UrlFetchApp.fetch(
-            'https://generativelanguage.googleapis.com/v1beta/models?key=' + apiKey,
-            { method: 'get', muteHttpExceptions: true }
-        );
-        if (resp.getResponseCode() !== 200) return null;
-        const models = JSON.parse(resp.getContentText()).models || [];
-
-        // Collect models that support generateContent
-        const capable = models
-            .filter(m => m.supportedGenerationMethods &&
-                         m.supportedGenerationMethods.includes('generateContent'))
-            .map(m => m.name.replace('models/', '')); // e.g. "gemini-2.0-flash"
-
-        // Preference order — first match wins
-        const preferred = [
-            'gemini-2.0-flash',
-            'gemini-2.0-flash-lite',
-            'gemini-1.5-flash',
-            'gemini-1.5-flash-8b',
-            'gemini-1.5-pro',
-        ];
-        for (const p of preferred) {
-            if (capable.includes(p)) return p;
-        }
-        // Fall back to any flash model, then any pro model
-        const flash = capable.find(m => m.includes('flash'));
-        if (flash) return flash;
-        const pro = capable.find(m => m.includes('pro'));
-        if (pro) return pro;
-        return capable[0] || null; // Last resort: whatever is available
-    } catch(e) {
-        return null;
-    }
+    return _geminiChoose_(apiKey, false).model;
 }
 
-function smartScribe(data, type, notes) {
-    if(!CONFIG.GEMINI_API_KEY) return notes;
-    let safeNotes = notes || "";
-    let safeData = JSON.stringify(data || {});
-    
-    if(CONFIG.ENABLE_REDACTION) {
-        const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
-        safeNotes = safeNotes.replace(emailRegex, "[EMAIL_REDACTED]");
-        const phoneRegex = /\b(\+?6[14][\s-]?|0)[289][0-9][\s-]?[0-9]{3}[\s-]?[0-9]{3,4}\b/g;
-        safeNotes = safeNotes.replace(phoneRegex, "[PHONE_REDACTED]");
-    }
+/**
+ * __69_ (S180-2): the AI summary of one report, or null. data is ALREADY the held-back copy (_aiSafeAnswers_); the notes are
+ * cleaned the same way here. Any failure records one 'ai' entry (health email) and returns null - the email then goes
+ * without the AI block. Called only from _aiScribeFor_ (processFormEmail, after the lock).
+ */
+function smartScribe(data, type, notes, worker) {
+    const key = _geminiKey_();
+    if (!key) return null;
+    const safeData = JSON.stringify(data || {});
+    const safeNotes = _aiCleanText_(notes || '').trim();
 
     // THE MASTER EDITOR PROMPT (Universal for all Work Documents)
-    const prompt = `You are the Lead Administrator for ${CONFIG.ORG_NAME}. 
-    Task: Convert the provided raw field data and informal notes into a formal, structured professional report.
+    const prompt = `You are the Lead Administrator for ${CONFIG.ORG_NAME}.
+    Task: Convert the provided raw field data${safeNotes ? ' and informal notes' : ''} into a formal, structured professional report.
     Format: Professional work documentation.
     Language: Use formal ${CONFIG.LOCALE} English (e.g., if en-NZ, use 'authorised' instead of 'authorized').
     Context: This is a "${type}" report.
-    Style: Clear, objective, and professional. 
+    Style: Clear, objective, and professional.
     Constraint: Correct all grammar/spelling. Do NOT invent new facts. Maintain technical specificities.
-    
-    RAW DATA: ${safeData}
-    FIELD NOTES: "${safeNotes}"
-    
+    Do not include placeholders such as [location held back] in your report.
+
+    RAW DATA: ${safeData}${safeNotes ? '\n    FIELD NOTES: "' + safeNotes + '"' : ''}
+
     Output only the polished, professional report text.`;
-    
-    try {
-        const model = getGeminiModel_(CONFIG.GEMINI_API_KEY);
-        if (!model) return notes;
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${CONFIG.GEMINI_API_KEY}`;
-        const payload = { contents: [{ parts: [{ text: prompt }] }] };
-        const options = { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true };
-        const response = UrlFetchApp.fetch(url, options);
-        const json = JSON.parse(response.getContentText());
-        
-        if (json.candidates && json.candidates.length > 0) {
-            const aiText = json.candidates[0].content.parts[0].text.trim();
-            if (aiText.length < 5 || aiText.includes("I cannot")) return notes;
-            return aiText;
-        } else { return notes; }
-    } catch (e) { return notes; }
+
+    const r = _geminiGenerate_(key, prompt);
+    if (!r.ok) {
+        _svcFail_('ai', worker, (r.why || 'failed') + (r.tried && r.tried.length ? ' (' + r.tried.join(', then ') + ')' : ''));
+        return null;
+    }
+    const aiText = String(r.text || '').trim();
+    if (aiText.length < 5 || aiText.includes('I cannot')) {
+        _svcFail_('ai', worker, 'empty or refused reply (' + r.model + ')');
+        return null;
+    }
+    return aiText;
 }
 
 function sendJSON(data) {
@@ -4730,13 +4761,14 @@ function getOrsVersion_(apiKey) {
 function getRouteDistance(start, end) {
   if (!CONFIG.ORS_API_KEY || CONFIG.ORS_API_KEY.length < 5) return null;
   
+  let _why = 'no answer';   // __69_ (S176, S177-T2): a failure with a key set is recorded
   try {
     // Reverse coordinates for ORS requirements (lon,lat)
     const p1 = start.split(',').reverse().join(',');
     const p2 = end.split(',').reverse().join(',');
 
     const v = getOrsVersion_(CONFIG.ORS_API_KEY);
-    if (!v) return null;
+    if (!v) { _roadFail_('a-to-b', 'no directions API version answered'); return null; }
     const url = `https://api.heigit.org/openrouteservice/${v}/directions/driving-car?api_key=${CONFIG.ORS_API_KEY}&start=${p1}&end=${p2}`;
     const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
     
@@ -4745,9 +4777,12 @@ function getRouteDistance(start, end) {
       const meters = json.features[0].properties.segments[0].distance;
       return (meters / 1000).toFixed(2); // Return km
     }
+    _why = 'HTTP ' + response.getResponseCode();
   } catch (e) {
     console.warn("ORS Proxy Error: " + e.toString());
+    _why = 'error - ' + String(e && e.name || 'no answer').substring(0, 40);
   }
+  _roadFail_('a-to-b', _why);   // __69_
   return null;
 }
 
@@ -5075,6 +5110,8 @@ function _escalationPayload_(sheet, entry, newStatus, isDual) {
         'Battery Level':             entry[16],
         'Anticipated Departure Time': entry[20] || ''   // __46_ (R36): the due time, for "N MIN OVERDUE" in the alerts
     };
+    // __72_ (S211-D2): the row holds a DURESS - triggerAlerts drops tap-to-call and adds the duress call line (overdue alerts only).
+    if (_alarmRank_(String(entry[10] || '')) === 5) payload['Row Under Duress'] = 'true';
     return { payload: payload, type: isDual ? "CRITICAL ESCALATION" : "OVERDUE WARNING" };
 }
 
@@ -5243,10 +5280,12 @@ function _sendAllClear_(p, stillMonitored, scope) {
         stillMonitored ? 'Their visit is still being monitored - you will be alerted again if they do not check in on time.' : ''  // __43_ D2
     ].filter(Boolean).join('\n');
 
+    const _acFails = [];   // __69_ (S177-T2): failed All Clear pushes, recorded after the last send
     [allClearEmgNtfy, allClearEscNtfy]
         .filter(t => t && t.trim())
         .forEach(topic => {
-            _sendNtfy(topic, `✅ ALL CLEAR — ${p['Worker Name'] || 'Worker'} is safe`, allClearMsg, 'default', 'white_check_mark,green_circle');
+            const _ar = _sendNtfy(topic, `✅ ALL CLEAR — ${p['Worker Name'] || 'Worker'} is safe`, allClearMsg, 'default', 'white_check_mark,green_circle');
+            if (!_ar || !_ar.ok) _acFails.push({ who: topic === allClearEmgNtfy ? 'primary' : 'escalation', r: _ar });
         });
 
     // 3. Dual-Contact Email — personalised salutation per recipient
@@ -5270,7 +5309,9 @@ function _sendAllClear_(p, stillMonitored, scope) {
         const allClearBody = `${subject.replace(/^✅\s*/, '').replace(/\s*—\s*/g, ' - ')}. Alert resolved.` + (stillMonitored ? ' Visit still being monitored.' : ''); // __43_ D2; __46_: no emoji in SMS
         numbers.forEach(num => { try { _sendSms_(num, allClearBody); } catch(e) { _logSmsResult_(num, allClearBody, e.toString(), true); } });
     }
-
+    // __69_ (S177-T2): after the last send
+    if (_acFails.length) _pushFailRecord_('allclearpush', workerName, _acFails, subject,
+                                         { primary: /@/.test(String(p['Emergency Contact Email'] || '')), escalation: /@/.test(String(p['Escalation Contact Email'] || '')) });
 
     return { status: "success" };
 }
@@ -5771,7 +5812,7 @@ function _formsGps_(sheet, rowNum, p) {
 // watched from outside by Healthchecks.io (Layer 1), and no property is written on the minute run.
 
 /** Stamp of the template file itself (CONFIG.VERSION is injected by the Factory and can differ). */
-const TEMPLATE_BUILD = 'backend__68_';
+const TEMPLATE_BUILD = 'backend__72_';
 
 /**
  * How often each background job should succeed. maxHours is how late counts as STALE.
@@ -6144,6 +6185,40 @@ function _settings_() {
         if (!/^https:\/\/[^\s"'<>]+$/i.test(u) || u.length > 500) { bad.push(k); return ''; }
         return u;
     };
+    // __71_ (P8): administrator contact for Help and support. Blank = not set. A value that cannot be trusted is shown as
+    // blank and listed in .bad - never repaired by dropping characters. The escalation engine reads _settings_() too, so
+    // nothing here may throw. The cell is never changed.
+    const contact = function (k, read) {
+        try {
+            const v = raw[k];
+            if (!(k in raw) || blank(v) || (typeof v === 'string' && !v.trim())) return '';
+            const out = (typeof v === 'string' || typeof v === 'number') ? read(v) : '';   // a date or tick box is not a contact
+            if (!out || /^#(ERROR!|NAME\?|REF!|VALUE!|N\/A|NUM!|NULL!|DIV\/0!)/.test(out)) { bad.push(k); return ''; }
+            return out;
+        } catch (e) { bad.push(k); return ''; }
+    };
+    const contactName = function (v) {
+        if (typeof v !== 'string') return '';
+        return Array.from(v.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim()).slice(0, 80).join('').trim();
+    };
+    const contactEmail = function (v) {
+        const t = String(v).trim();
+        return (t.length <= 80 && /^[\p{L}\p{N}._%+'\-]+@[\p{L}\p{M}\p{N}.\-]+\.\p{L}{2,}$/u.test(t)) ? t : '';
+    };
+    const contactPhone = function (v) {
+        if (typeof v === 'number') {   // Sheets made it a number: a leading 0 or + is gone
+            const cc = String(CONFIG.COUNTRY_CODE || '');
+            if (!(cc === '+64' || cc.indexOf('%%') > -1) || !Number.isSafeInteger(v) || v <= 0) return '';   // NZ shapes only
+            const d = String(v);
+            if (d.indexOf('64') === 0 && d.length >= 9) return (d.length >= 10 && d.length <= 12) ? '+' + d : '';   // +64 typed
+            return (d.length >= 8 && d.length <= 10) ? '0' + d : '';
+        }
+        let t = v.replace(/[‐-―−]/g, '-').replace(/[.\s]+/g, ' ').trim();
+        if (t.charAt(0) === '+') t = t.replace(/\s?\(0\)\s?/, ' ');   // "+64 (0)21 ..." must not dial the 0
+        if (t.length > 80 || !/^\+?[0-9 ()\-]+$/.test(t)) return '';   // words, a second number or an extension: not guessed
+        const n = t.replace(/[^0-9]/g, '').length;
+        return (n >= 7 && n <= 15) ? t : '';
+    };
     _SETTINGS = {
         found: found, readErr: readErr,
         welfareChecks:         onOff('WELFARE_CHECKS', false),
@@ -6162,6 +6237,9 @@ function _settings_() {
             if (!_topicOk_(t)) { bad.push('ADMIN_ALERT_TOPIC'); return ''; }
             return t;
         })(),
+        adminName:             contact('ADMIN_CONTACT_NAME', contactName),      // __71_ (P8)
+        adminEmail:            contact('ADMIN_CONTACT_EMAIL', contactEmail),
+        adminPhone:            contact('ADMIN_CONTACT_PHONE', contactPhone),
         bad: bad
     };
     return _SETTINGS;
@@ -6171,7 +6249,8 @@ function _settings_() {
 function _settingsForPhone_() {
     const st = _settings_();
     return { welfareChecks: st.welfareChecks, welfareDefaultMins: st.welfareDefaultMins, welfareGraceMins: st.welfareGraceMins,
-             workerWarnings: st.workerWarnings, source: st.found ? 'sheet' : 'defaults' };
+             workerWarnings: st.workerWarnings, source: st.found ? 'sheet' : 'defaults',
+             adminName: st.adminName, adminEmail: st.adminEmail, adminPhone: st.adminPhone };   // __71_ (P8)
 }
 
 /**
@@ -7007,15 +7086,19 @@ function _distMethodLabel_(m) {
   if (!key) return '';
   let floored = false;
   if (/\+speed-floor$/i.test(key)) { floored = true; key = key.replace(/\+speed-floor$/i, ''); }
+  const _full = key;   // __69_ (S132-3): an unknown value is still shown as it is
+  key = key.replace(/\s*\([^()]*\)\s*$/, '').trim();   // __69_ (S132-3): a trailing note such as "(trail looked inflated)"
   const labels = {
     'road-trail': 'Road route along the GPS trail',
     'trail-crow': 'Straight lines along the GPS trail',
     'road':       'Road route, start to end',
     'crow':       'Straight line, start to end',
-    'none':       'Not measured - entered by the worker'
+    'none':       'Not measured - entered by the worker',
+    'road-a-to-b':    'Road route, start to end (the GPS trail looked too long)',                      // __69_ (S132-3)
+    'trail-crow+10%': 'Straight lines along the GPS trail, plus 10% (the trail looked too long)'
   };
   const lk = key.toLowerCase();
-  const base = labels.hasOwnProperty(lk) ? labels[lk] : key;
+  const base = labels.hasOwnProperty(lk) ? labels[lk] : _full;
   return floored ? base + ' (raised to the minimum worked out from speed)' : base;
 }
 
@@ -7652,7 +7735,7 @@ function _gateVisitEmailHtml_(e, worker, lr, tried, why, sentId, boundId, dueTxt
         '<li>Phone the worker. If they are safe and still have their registered phone, they end or extend the visit from it.</li>' +
         '<li>If the worker is on a new or reinstalled phone: give them a set-up code (OTG Admin &gt; Set up a worker\'s phone with a code). ' +
         'For an app older than __40_, use OTG Admin &gt; Release a worker\'s phone, then they run Setup again. ' +
-        'After that they can end the visit. If that cannot happen before the due time, the contacts will be alerted - resolve it from the Monitor.</li>' +
+        'A visit does not come back to the new phone - once you have spoken to the worker, close it from the Monitor. If that cannot happen before the due time, the contacts will be alerted - resolve it from the Monitor.</li>' +
         '<li>If the worker did not send this, someone else has the app key. Treat it as a security incident and tell your IT adviser.</li>' +
         '</ol><p style="color:#666;font-size:12px">You get at most one of these emails per visit every 6 hours. Every refusal is in the Audit tab ' +
         '(source alarm-gate:refused). ' + e(TEMPLATE_BUILD) + '</p></div>';
@@ -8213,7 +8296,7 @@ function _routeTrail_(trailStr) {
     const coords = _decimateTrail(points, 40); // ORS free tier supports 50; 40 gives accuracy headroom
     let v = null;
     try { v = getOrsVersion_(CONFIG.ORS_API_KEY); } catch (_) { v = null; }
-    if (!v) return null;
+    if (!v) { _roadFail_('trail', 'no directions API version answered'); return null; }   // __69_ (S176)
     const a = _orsTrailFetch_(v, coords, true);
     if (a.km !== undefined) return { km: a.km, mode: 'strict' };
     const b = _orsTrailFetch_(v, coords, false);
@@ -8224,6 +8307,7 @@ function _routeTrail_(trailStr) {
     } catch (_) {}
     if (b.km !== undefined) return { km: b.km, mode: 'relaxed' };
     console.warn('ORS waypoint routing failed: strict ' + a.err + ', relaxed ' + b.err);
+    _roadFail_('trail', 'strict ' + a.err + ', relaxed ' + b.err);   // __69_ (S176, S177-T2)
     return null;
 }
 
@@ -8392,6 +8476,10 @@ function checkEngineWatch() {
     } catch (err) {
         try { _audit_('watch:error', '', '', '', '', '', '', String(err).substring(0, 160)); } catch (_) {}
     }
+    // __70_ (S185R1-F1, S187-D1): tidy the failure records every run - the daily health email trigger is optional, so it cannot be
+    // the only deleter. Before the push-failure step, so a full store has room again before that step writes its 30-minute limit.
+    try { _svcPrune_(); } catch (_) {}
+    _pushFailWatch_();   // __69_ (S177-Q1): its own try inside - an error there never stops the engine check above
 }
 
 function _engineWatchSend_(kind, eng, now) {
@@ -8727,6 +8815,7 @@ function _releasePhoneDo_(name) {
 
 // ---------------------------------------------------------------- initWorkbook, text columns (P2-7), warn-only protection (P2-3)
 
+const AI_SCRIBE_HEADER = 'AI Scribe';   // __69_ (S180-2): Templates column AJ - Yes turns the AI summary on for that form
 const SCHEMA_TABS = {
     Visits: ['Timestamp', 'Date', 'Worker Name', 'Worker Phone Number', 'Emergency Contact Name', 'Emergency Contact Number',
              'Emergency Contact Email', 'Escalation Contact Name', 'Escalation Contact Number', 'Escalation Contact Email',
@@ -8742,6 +8831,7 @@ const SCHEMA_TABS = {
         const h = ['Type', 'Template Name', 'Assigned To (Worker Names or ALL)', 'Email Recipient'];
         for (let q = 1; q <= 30; q++) h.push('Question ' + q);
         h.push('Form Timing');
+        h.push(AI_SCRIBE_HEADER);   // __69_ (S180-2): AJ
         return h;
     })(),
     Notices: NOTICES_HEADERS,
@@ -8802,6 +8892,22 @@ function _initWorkbook_() {
             } catch (e) { out.problems.push(tab + ': ' + String(e).substring(0, 120)); }
         });
         // __66_ (S158B section B): the twelve onboarding columns, found by header and added after the last used column.
+        // __69_ (S180-2): Templates is create-only, so AJ1 "AI Scribe" is added here once. A missing heading keeps the AI off.
+        out.templatesAj = '';
+        try {
+            const _tp = ss.getSheetByName('Templates');
+            const _aj = SCHEMA_TABS.Templates.length;   // 36 = AJ
+            if (_tp && out.created.indexOf('Templates') < 0) {
+                if (_tp.getMaxColumns() < _aj) _tp.insertColumnsAfter(_tp.getMaxColumns(), _aj - _tp.getMaxColumns());
+                const _cur = String(_tp.getRange(1, _aj).getValue() == null ? '' : _tp.getRange(1, _aj).getValue()).trim();
+                if (!_cur) {
+                    _tp.getRange(1, _aj).setValue(AI_SCRIBE_HEADER);
+                    out.templatesAj = 'Templates: added column AJ "AI Scribe" (type Yes in a form\'s row to turn the AI summary on for that form; Note to Self never).';
+                } else if (_hdrNorm_(_cur) !== _hdrNorm_(AI_SCRIBE_HEADER)) {
+                    out.templatesAj = 'Templates: column AJ is headed "' + _cur + '", not "AI Scribe" - nothing changed, and the AI summary stays off for every form until AJ1 says AI Scribe.';
+                }
+            }
+        } catch (e) { out.problems.push('Templates AI Scribe column: ' + String(e).substring(0, 120)); }
         out.staffCols = '';
         try {
             const _st = ss.getSheetByName('Staff');
@@ -8832,7 +8938,8 @@ function _initWorkbook_() {
     const L = [];
     L.push(out.created.length ? 'Tabs created: ' + out.created.join(', ') + '.' : 'No tabs were missing.');
     if (out.filled.length) L.push('Blank headers filled: ' + out.filled.join('; ') + '.');
-    if (out.staffCols) L.push(out.staffCols);   // __66_
+    if (out.staffCols) L.push(out.staffCols);
+    if (out.templatesAj) L.push(out.templatesAj);   // __69_   // __66_
     if (out.differ.length) L.push('Headers that differ (NOT changed - check the column has not moved): ' + out.differ.join('; ') + '.');
     if (out.protectedTabs.length) L.push('Warn-before-editing added to: ' + out.protectedTabs.join(', ') + '. Never sort these tabs; use Data > Create a filter view.');
     if (out.problems.length) L.push('Problems: ' + out.problems.join('; ') + '.');
@@ -8910,7 +9017,7 @@ function _visitsHeaderCheck_(hdrRow) {
             catch (err) { _audit_('checker:header-email-FAILED', '', 1, '', '', '', '', String(err).substring(0, 160)); }
             if (topic) {
                 try {
-                    const r = _sendNtfy(topic, 'OTG: Visits columns have moved',
+                    const r = _sendNtfy(topic, 'OTG: Visits columns have moved (' + org + ')',
                                         'The Visits header row has changed (' + text.substring(0, 200) + '). Overdue alerts may fail. Undo the change. Details by email.', 'high', 'warning');
                     if (!r || !r.ok) _audit_('checker:header-push-FAILED', '', 1, '', '', '', '', 'push to the admin topic not accepted' + (r && r.code ? ' (HTTP ' + r.code + ')' : ''));
                 } catch (err) { _audit_('checker:header-push-FAILED', '', 1, '', '', '', '', String(err).substring(0, 160)); }
@@ -9196,10 +9303,11 @@ function _sendGpsFollowUp_(sheet, row, kind, rowNum) {
     const contacts = [{ who: 'primary', name: row[4], email: row[6], topic: topics.emg },
                       { who: 'escalation', name: row[7], email: row[9], topic: topics.esc }];
     const done = [];
+    const _gfFails = [];   // __69_ (S177-Q1)
     contacts.forEach(function (c) {
         let pushed = false;
         if (c.topic) {
-            try { const r = _sendNtfy(c.topic, title, msg, 'urgent', 'round_pushpin,rotating_light', extra); pushed = !!(r && r.ok); }
+            try { const r = _sendNtfy(c.topic, title, msg, 'urgent', 'round_pushpin,rotating_light', extra); pushed = !!(r && r.ok); c._r = r; }
             catch (_) { pushed = false; }
         }
         let mailed = false;
@@ -9209,8 +9317,10 @@ function _sendGpsFollowUp_(sheet, row, kind, rowNum) {
             catch (err) { _audit_('alarm-gps:follow-up-email-FAILED', worker, rowNum, '', '', '', '', c.who + ': ' + String(err).substring(0, 160)); }
         }
         done.push(c.who + '=' + (pushed ? 'push' : mailed ? 'email' : 'none'));
+        if (c.topic && !pushed) _gfFails.push({ who: c.who, r: c._r, mailed: mailed });   // __69_ (S177-Q1)
     });
     _audit_('alarm-gps:follow-up-sent', worker, rowNum, '', '', kind, '', done.join(' ') + (w3w && w3w.words ? ' (with what3words)' : ''));
+    if (_gfFails.length) _pushFailRecord_('alarmpush', worker, _gfFails, title, null);   // __69_ (S177-Q1): after the last send
 }
 
 // ---------------------------------------------------------------- BE3: a new visit behind an open alarm
@@ -9402,6 +9512,7 @@ function _sendAlarmNotCleared_(info) {
                       { who: 'escalation', name: row[7], email: row[9], topic: topics.esc }];
     const out = { reached: 0, list: [] };
     const done = [];
+    const _ancFails = [];   // __69_ (S177-Q1)
     contacts.forEach(function (c) {
         if (info.only && info.only.indexOf(c.who) < 0) return;   // __65_ (S148R-D1): the retry goes to the contacts still owed
         const nm = String(c.name == null ? '' : c.name).trim();
@@ -9409,7 +9520,7 @@ function _sendAlarmNotCleared_(info) {
         if (!nm && !em && !c.topic) { done.push(c.who + '=absent'); return; }
         let pushed = false;
         if (c.topic) {
-            try { const r = _sendNtfy(c.topic, title, msg, 'urgent', 'warning,rotating_light', extra); pushed = !!(r && r.ok); }
+            try { const r = _sendNtfy(c.topic, title, msg, 'urgent', 'warning,rotating_light', extra); pushed = !!(r && r.ok); c._r = r; }
             catch (_) { pushed = false; }
         }
         let mailed = false;
@@ -9421,10 +9532,12 @@ function _sendAlarmNotCleared_(info) {
         if (result !== 'none') out.reached++;
         out.list.push({ who: c.who, name: nm, result: result });
         done.push(c.who + '=' + result);
+        if (c.topic && !pushed) _ancFails.push({ who: c.who, r: c._r, mailed: mailed });   // __69_ (S177-Q1)
     });
     out.first = first;
     _audit_(info.retry ? 'alarm-behind-visit:contacts-retry' : 'alarm-behind-visit:contacts', worker, info.row, info.status, '', kind, '',   // __65_
             done.join(' ') + ' - "ALARM NOT CLEARED" (not an All Clear)' + (info.retry ? ' - the one retry, about 3 min after the first try' : ''));
+    if (_ancFails.length) _pushFailRecord_('alarmpush', worker, _ancFails, title + (info.retry ? ' (retry)' : ''), null);   // __69_ (S177-Q1): after the last send
     return out;
 }
 
@@ -10244,6 +10357,11 @@ function _contactPlan_(form, apply) {
         });
         const res = { ok: true, slot: S.label, workers: rows.length, names: rows.map(function (r) { return String(data[r][0]).trim(); }).slice(0, 40),
                       replace: replace.length, replaceNames: replace.slice(0, 40), needCode: needCode.slice(0, 40), needCodeCount: needCode.length };
+        // __69_ (S166-D3): warn about a blank phone or email - no blocking, no extra emails
+        const _warn = [];
+        if (!phone) _warn.push('No phone number: this contact gets no text messages, and there is no number on record to phone them.');
+        if (!email) _warn.push('No email: this contact gets no alert emails (push only).');
+        if (_warn.length) res.warn = _warn.join(' ');
         if (!apply) return res;
         if (replace.length && !on(form.confirmReplace))
             return { ok: false, needConfirm: true, replace: replace.length,
@@ -10307,6 +10425,7 @@ function _contactDialogHtml_() {
         'if(x.replace){t+="\\n\\n"+x.replace+" of them have a different topic now - it will be replaced.";document.getElementById("conf").style.display="block";' +
         'document.getElementById("confText").textContent="I understand the push topic changes for "+x.replace+" worker(s).";}' +
         'if(x.needCodeCount)t+="\\n\\nThese need a set-up code before their phone loads the contact: "+x.needCode.join(", ")+".";' +
+        'if(x.warn)t+="\\n\\nWarning: "+x.warn;' +   // __69_ (S166-D3): on Check and after Set
         'if(!a){t+="\\n\\nPress Set the contact to save it.";document.getElementById("setBtn").disabled=false;}' +
         'else{t="Done. "+t+"\\n\\nTopic: "+x.topic+"\\nSubscribe link for the contact: "+x.subscribe+(x.guide?"\\nContact guide: "+x.guide:"")+' +
         '"\\n\\nNext: use Send a test to a contact before anyone relies on it.";document.getElementById("setBtn").disabled=true;}show(t);}' +
@@ -10398,3 +10517,436 @@ function _contactStop_(target, which) {
     }
 }
 // __66_ END OF SECTION C
+
+// ==========================================
+// __69_ (session S184, Tue 1 Dec 2026, Opus 5.5 High) - design note claude/S183_design_note_69.md
+//   S180-2 / S180-5 / S180-6 / R14  AI Scribe: per-template switch (Templates AJ), never Note to Self or an alarm post,
+//                                   a held-back copy of the answers, after the lock, email only, version-sorted model chooser
+//   S177-Q1 / S177-T2 / S176        outside-service failures recorded (no lock, no read) and reported: admin email for a
+//                                   failed alarm push (engine watcher), "Outside services" in the daily health email
+//   S177-T3                         Diagnostics also try the trip trail request and what3words
+//   C1-lite (F137-1 / RV3, S183-F5) the duplicate-post memory keeps 500 short hashes (IDEM_KEYS_V2); the old list is read only
+//   Group B                         S132-1 Check route link, S132-3 labels, F131-1, S166-D3, S161BR-F2, F135-1, R31, S183-F1
+// ==========================================
+
+// ---------------------------------------------------------------- outside-service failures (S183 design 2.3)
+
+const SVCF_PREFIX = 'SVCF1_';
+const SVCF_KEEP_MS = 48 * 3600000;          // the engine watcher (every 5 minutes) and the daily health email delete older entries
+const SVCF_CAP = 1000;                      // __70_ (S185R1-F1): at most this many records (about 230 KB at the worst size)
+const PUSHFAIL_REPEAT_MS = 30 * 60000;      // at most one admin email every 30 minutes while pushes keep failing
+const PUSHFAIL_LIST_MAX = 50;
+const ROAD_FAIL_AUDIT_S = 1800;             // one distance:road-FAILED Audit row per reason every 30 minutes
+
+/**
+ * __69_: record one outside-service failure. One Script Property with a unique name - no lock, no read, so two runs at once
+ * cannot lose an entry. kind: alarmpush, allclearpush, sms, road, ai. Never throws; never sends anything.
+ */
+function _svcFail_(kind, worker, detail) {
+    try {
+        const ms = Date.now();
+        const key = SVCF_PREFIX + String(kind) + '_' + ms + '_' + Math.random().toString(36).substring(2, 6);
+        const val = new Date(ms).toISOString() + '|' + String(worker == null ? '' : worker).replace(/[|\r\n]+/g, ' ').substring(0, 60) +
+                    '|' + String(detail == null ? '' : detail).replace(/[|\r\n]+/g, ' ').substring(0, 120);
+        sp.setProperty(key, val);
+    } catch (_) {}
+}
+
+/** __69_: every Script Property, or null when they cannot be read. Never throws. */
+function _svcAllProps_() {
+    try { return sp.getProperties() || {}; } catch (_) { return null; }
+}
+
+/** __69_: the recorded failures of one kind (or every kind when kind is ''), newer than sinceMs, oldest first. */
+function _svcList_(kind, sinceMs, props) {
+    const out = [];
+    const all = props || _svcAllProps_() || {};
+    Object.keys(all).forEach(function (k) {
+        if (k.indexOf(SVCF_PREFIX) !== 0) return;
+        const bits = k.substring(SVCF_PREFIX.length).split('_');
+        if (bits.length < 3) return;
+        if (kind && bits[0] !== kind) return;
+        const ms = Number(bits[1]);
+        if (!isFinite(ms) || ms <= (sinceMs || 0)) return;
+        const v = String(all[k] == null ? '' : all[k]);
+        const a = v.indexOf('|'), b = a < 0 ? -1 : v.indexOf('|', a + 1);
+        out.push({ key: k, kind: bits[0], ms: ms, worker: a < 0 ? '' : v.substring(a + 1, b < 0 ? v.length : b), detail: b < 0 ? '' : v.substring(b + 1) });
+    });
+    out.sort(function (x, y) { return x.ms - y.ms; });
+    return out;
+}
+
+/**
+ * __69_ / __70_ (S185R1-F1): delete failure records older than 48 hours, then keep at most SVCF_CAP of the rest. Over the cap the
+ * oldest go first, and a failed alarm push the administrator has not yet been emailed about (newer than PUSHFAIL_NOTICED_MS)
+ * goes last (S187-D2). Run by the engine watcher every 5 minutes and by the daily health email. No lock. Never throws.
+ */
+function _svcPrune_(now) {
+    try {
+        const all = _svcAllProps_();
+        if (!all) return;
+        const cut = (now ? new Date(now).getTime() : Date.now()) - SVCF_KEEP_MS;
+        const left = [];
+        Object.keys(all).forEach(function (k) {
+            if (k.indexOf(SVCF_PREFIX) !== 0) return;
+            const bits = k.substring(SVCF_PREFIX.length).split('_');
+            const ms = Number(bits[1]);
+            if (isFinite(ms) && ms < cut) { try { sp.deleteProperty(k); } catch (_) {} }
+            else left.push({ k: k, kind: bits[0], ms: isFinite(ms) ? ms : 0 });
+        });
+        if (left.length <= SVCF_CAP) return;
+        let noticed = 0;
+        try { noticed = Number(sp.getProperty('PUSHFAIL_NOTICED_MS') || 0) || 0; } catch (_) { noticed = 0; }
+        const late = function (x) { return (x.kind === 'alarmpush' && x.ms > noticed) ? 1 : 0; };
+        left.sort(function (a, b) { return (late(a) - late(b)) || (a.ms - b.ms); });
+        left.slice(0, left.length - SVCF_CAP).forEach(function (x) { try { sp.deleteProperty(x.k); } catch (_) {} });
+    } catch (_) {}
+}
+
+/**
+ * __69_ (S177-Q1): record the failed contact pushes of one alarm message, after that message's last send. fails:
+ * [{ who: primary|escalation, r: the _sendNtfy answer, mailed?: true|false }]. emailOnFile: { primary, escalation } (true =
+ * the contact has an email address, so the alert email was tried) when the code does not know per contact. Never throws.
+ */
+function _pushFailRecord_(kind, worker, fails, title, emailOnFile) {
+    try {
+        (fails || []).forEach(function (f) {
+            const r = f.r;
+            const code = (r && r.code) ? 'HTTP ' + r.code : 'no answer';
+            let em = '';
+            if (f.mailed === true) em = 'email sent instead';
+            else if (f.mailed === false) em = 'no email';
+            else if (emailOnFile) em = emailOnFile[f.who] ? 'alert email tried' : 'no email address';
+            _svcFail_(kind, worker, [f.who, code, em, String(title == null ? '' : title).substring(0, 60)].filter(Boolean).join('; '));
+        });
+    } catch (_) {}
+}
+
+/** __69_ (S176, S177-T2): a road lookup failed with a key set. One record each time; one Audit row per reason every 30 minutes. */
+function _roadFail_(which, why) {
+    try {
+        _svcFail_('road', '', which + ': ' + why);
+        const ck = 'ROADFAIL_' + (which + '_' + why).replace(/[^A-Za-z0-9]/g, '').substring(0, 80);
+        let c = null;
+        try { c = CacheService.getScriptCache(); } catch (_) { c = null; }
+        if (c) { try { if (c.get(ck)) return; c.put(ck, '1', ROAD_FAIL_AUDIT_S); } catch (_) {} }
+        _audit_('distance:road-FAILED', '', '', '', '', which === 'trail' ? 'getDistanceWithTrail' : 'getDistance', '',
+                'road distance lookup failed (' + (which === 'trail' ? 'GPS trail' : 'start to end') + '): ' + String(why).substring(0, 160) +
+                ' - the phone uses its next way of measuring (the start-to-end route, or straight lines). At most one of these rows every 30 minutes for the same reason.');
+    } catch (_) {}
+}
+
+/**
+ * __69_ (S177-Q1): the engine watcher's own step. A failed alarm push to a contact -> one email to the Health address (or the
+ * script owner) at the next watcher run, then at most one every 30 minutes while failures continue. Never throws; it runs
+ * after the engine check, so an error here cannot stop the engine-stopped alert.
+ */
+function _pushFailWatch_() {
+    try {
+        const nowMs = Date.now();
+        const noticed = Number(sp.getProperty('PUSHFAIL_NOTICED_MS') || 0) || 0;
+        const list = _svcList_('alarmpush', noticed);
+        if (!list.length) return;
+        const lastAt = Number(sp.getProperty('PUSHFAIL_NOTICE_AT') || 0) || 0;
+        if (lastAt && nowMs - lastAt < PUSHFAIL_REPEAT_MS) return;   // the entries wait for the next email
+        const org = (CONFIG.ORG_NAME && !String(CONFIG.ORG_NAME).includes('%%')) ? CONFIG.ORG_NAME : 'OTG';
+        const to = (CONFIG.HEALTH_EMAIL && String(CONFIG.HEALTH_EMAIL).includes('@')) ? CONFIG.HEALTH_EMAIL : Session.getEffectiveUser().getEmail();
+        const shown = list.slice(-PUSHFAIL_LIST_MAX);
+        const lines = shown.map(function (x) {
+            return '<li>' + _h_(_fmtLocal_(new Date(x.ms), 'd MMM, h:mm:ss a')) + ' - ' + _h_(x.worker || 'worker not recorded') + ': ' + _h_(x.detail) + '</li>';
+        }).join('');
+        const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">' +
+            '<p><b>An alarm push to a contact was not accepted by the push service' + (list.length > 1 ? ' (' + list.length + ' times)' : '') +
+            '.</b> The contact may not have heard the alarm on their phone. Each line shows the time, the worker, which contact, ' +
+            'the push service\'s answer, whether an email went to that contact, and the message.</p><ul>' + lines + '</ul>' +
+            (list.length > shown.length ? '<p>... and ' + (list.length - shown.length) + ' earlier.</p>' : '') +
+            '<p><b>What to do now</b></p><ol>' +
+            '<li>Phone the contact now and check they know about the alarm.</li>' +
+            '<li>Phone the worker.</li>' +
+            '<li>Check the contact\'s ntfy app is subscribed to the right topic.</li></ol>' +
+            '<p>If every push failed, the push service or the proxy may be down - run System Diagnostics (OTG Admin menu).</p>' +
+            '<p style="color:#666;font-size:12px">You get at most one of these every 30 minutes while pushes keep failing. ' +
+            'Sent by the engine watcher (checkEngineWatch). ' + _h_(TEMPLATE_BUILD) + '</p></div>';
+        // __70_ (S185R1-F2): the 30-minute limit is written BEFORE the email. If it cannot be written, nothing is sent (otherwise the
+        // same email would go every 5 minutes); if the email then fails, the next try is 30 minutes away and the entries stay.
+        try { sp.setProperty('PUSHFAIL_NOTICE_AT', String(nowMs)); }
+        catch (we) {
+            _audit_('watch:push-failed-notice-error', '', '', '', '', '', '', 'the 30-minute limit could not be saved, so no email was sent: ' + String(we).substring(0, 110));
+            return;
+        }
+        MailApp.sendEmail({ to: to, subject: 'OTG - an alarm push to a contact FAILED (' + org + ')', htmlBody: html });
+        sp.setProperty('PUSHFAIL_NOTICED_MS', String(list[list.length - 1].ms));
+        _audit_('watch:push-failed-notice', '', '', '', '', '', '', list.length + ' failed alarm push(es) to contacts - HQ told by email');
+    } catch (err) {
+        try { _audit_('watch:push-failed-notice-error', '', '', '', '', '', '', String(err).substring(0, 160)); } catch (_) {}
+    }
+}
+
+/**
+ * __69_ (S177-T2, S176): the "Outside services" section of the daily health email - last 24 hours. bad = any failure (turns the
+ * subject to the warning form). The alert-email row repeats the existing DAILY_FAIL_COUNT. Never throws.
+ */
+function _svcHealth_(now, failCount) {
+    try {
+        const nowMs = new Date(now).getTime();
+        const props = _svcAllProps_();
+        const rowHtml = function (label, valueHtml) {
+            return '<tr><td style="padding:10px 12px;border-top:1px solid #eee">' + label + '</td><td style="padding:10px 12px;border-top:1px solid #eee">' + valueHtml + '</td></tr>';
+        };
+        const head = '<h3 style="margin:20px 0 12px;font-size:15px;color:#1e3a5f">Outside services <em style="font-weight:normal;font-size:13px;color:#888">(last 24 hours)</em></h3>' +
+            '<table style="border-collapse:collapse;width:100%;background:#fff;border-radius:4px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)">' +
+            '<tr style="background:#e8edf3"><th style="text-align:left;padding:10px 12px;font-size:13px">Service</th><th style="text-align:left;padding:10px 12px;font-size:13px">Failed</th></tr>';
+        if (!props) {
+            return { bad: false, html: head + rowHtml('Failure records', '<strong style="color:#e67e22">Could not be read this time</strong>') + '</table>' };
+        }
+        const day = _svcList_('', nowMs - 86400000, props);
+        let bad = false;
+        const cell = function (kind, colour) {
+            const xs = day.filter(function (x) { return x.kind === kind; });
+            if (!xs.length) return '<strong style="color:#27ae60">0</strong>';
+            bad = true;
+            const last = xs[xs.length - 1];
+            return '<strong style="color:' + colour + '">' + xs.length + '</strong><br><span style="font-size:11px;color:#888">Latest ' +
+                   _h_(_fmtLocal_(new Date(last.ms), 'd MMM, h:mm a')) + (last.worker ? ' - ' + _h_(last.worker) : '') + ': ' + _h_(last.detail) + '</span>';
+        };
+        const smsProv = String(CONFIG.SMS_PROVIDER || '').trim().toLowerCase();
+        const smsOff = !smsProv || smsProv.indexOf('%%') > -1 || smsProv === 'none' || smsProv === 'disabled';
+        const orsKey = String(CONFIG.ORS_API_KEY || '');
+        const roadOff = !orsKey || orsKey.indexOf('%%') > -1 || orsKey.length < 5;
+        const fc = Number(failCount) || 0;
+        if (fc > 0) bad = true;
+        const rows = [
+            rowHtml('Alarm pushes to contacts that failed', cell('alarmpush', '#c0392b')),
+            rowHtml('All Clear pushes that failed', cell('allclearpush', '#c0392b')),
+            rowHtml('Alert emails that failed <em style="font-size:11px;color:#888">(since last report)</em>',
+                    '<strong style="color:' + (fc > 0 ? '#c0392b' : '#27ae60') + '">' + fc + '</strong>'),
+            rowHtml('Text messages that failed', smsOff ? '<span style="color:#888">Switched off</span>' : cell('sms', '#c0392b')),
+            rowHtml('Road distance lookups that failed', roadOff ? '<span style="color:#888">No key - distance not looked up</span>' : cell('road', '#e67e22')),
+            rowHtml('AI Scribe failures', _geminiKey_() ? cell('ai', '#e67e22') : '<span style="color:#888">Off (no key)</span>')
+        ];
+        return { bad: bad, html: head + rows.join('') + '</table>' +
+            (bad ? '<div style="background:#fef9ec;border-left:4px solid #e67e22;padding:12px 16px;margin-top:12px;border-radius:0 4px 4px 0">' +
+                   '<strong style="color:#e67e22">&#9888; An outside service failed in the last 24 hours.</strong> A failed alarm push also sends its own email ' +
+                   'within about 5 minutes. Run System Diagnostics to check each service.</div>' : '') };
+    } catch (e) {
+        return { bad: false, html: '' };
+    }
+}
+
+// ---------------------------------------------------------------- AI Scribe (S183 design 2.1)
+
+const AI_ALARM_WORDS = ['PANIC', 'DURESS', 'SOS', 'EMERGENCY', 'OVERDUE', 'WELFARE'];
+const AI_SKIP_KEYS = ['Signature', 'GPS', 'Last Known GPS', 'Photo 1', 'Photo 2', 'Photo 3', 'Photo 4'];
+const AI_HEADING = 'AI summary - written by an AI from the answers below. Check it against them.';
+const AI_HELD_LINE = 'Locations, links, emails and phone numbers that could be recognised were not sent to the AI - see the answers below.';   // __70_: never claims more than the code does
+const GEMINI_MODEL_CACHE_KEY = 'GEMINI_MODEL_V2';
+const GEMINI_MODEL_CACHE_S = 21600;
+const GEMINI_STABLE_RE = /^gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/;
+const AI_LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"'\]\)]+/gi;
+const AI_MAP_HOST_RE = /(?:google\.[a-z.]+\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|openstreetmap\.|osm\.org|what3words\.com|w3w\.co|maps\.apple\b|bing\.com\/maps|waze\.com|g\.co\/kgs|\bhere\.com|mapquest\.)/i;   // __70_ (S185R2-F3): + maps.apple, g.co/kgs, here.com, mapquest
+const AI_BARE_MAP_RE = /\b(?:[a-z0-9-]+\.)*(?:google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|goo\.gl\/maps|maps\.app\.goo\.gl|openstreetmap\.org|osm\.org|what3words\.com|w3w\.co|maps\.apple(?:\.com)?\b|bing\.com\/maps|waze\.com|g\.co\/kgs|here\.com|mapquest\.[a-z.]+)[^\s<>"']*/gi;
+const AI_GEO_URI_RE = /\bgeo:[^\s<>"']+/gi;
+const AI_W3W_RE = /\/\/\/[^\s.\/]+\.[^\s.\/]+\.[^\s.\/]+/g;
+const AI_COORD_RE = /-?\d{1,3}\.\d{3,}\s*[,;]?\s*-?\d{1,3}\.\d{3,}/g;
+const AI_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const AI_PHONE_NZ_RE = /\b(\+?6[14][\s-]?|0)[289][0-9][\s-]?[0-9]{3}[\s-]?[0-9]{3,4}\b/g;   // the pattern smartScribe used on notes
+const AI_PHONE_ANY_RE = /(?:\+|\b0)\d[\d\s-]{6,}\d/g;                                          // any number starting + or 0, 8+ digits
+// __70_ (S185R2-F2): a number followed by a degree sign (with any minutes, seconds and N S E W after it), and any single decimal
+// number with 4 or more decimal places in the range of a latitude or longitude (labelled, separate, JSON, slash, URL-encoded).
+const AI_DEGREE_RE = /-?\d{1,3}(?:\.\d+)?\s*\u00b0(?:\s*\d{1,2}(?:\.\d+)?\s*['\u2032])?(?:\s*\d{1,2}(?:\.\d+)?\s*["\u2033])?(?:\s*[NSEWnsew]\b)?/g;
+const AI_DECIMAL_RE = /(^|[^\d.])(-?\d{1,3}\.\d{4,})(?!\d)/g;
+// __70_ (S185R2-F1): a run starting with +, ( or a 0 at a word start, of digits, spaces and ( ) . -, holding 8 or more digits.
+const AI_PHONE_RUN_RE = /(?:\+|\(|\b0)[\d\s().\-]*\d/g;
+const AI_TYPED_DATE_RE = /^\d{1,2}[\s.\/-]\d{1,2}[\s.\/-]\d{2,4}$/;   // a typed date (01-12-2026, 01.12.2026, 01/12/2026) stays
+
+/** __69_: the Gemini key when one is really set (length over 10, no placeholder), else ''. */
+function _geminiKey_() {
+    const k = String(CONFIG.GEMINI_API_KEY == null ? '' : CONFIG.GEMINI_API_KEY).trim();
+    return (k.length > 10 && k.indexOf('%%') < 0) ? k : '';
+}
+
+/** __69_: one text value with every location, map link, what3words address, email and phone number taken out. Pure. */
+function _aiCleanText_(s) {
+    let t = String(s == null ? '' : s);
+    t = t.replace(AI_LINK_RE, function (u) { return AI_MAP_HOST_RE.test(u) ? '[link held back]' : u; });
+    t = t.replace(AI_BARE_MAP_RE, '[link held back]');
+    t = t.replace(AI_GEO_URI_RE, '[location held back]');
+    t = t.replace(AI_W3W_RE, '[link held back]');
+    t = t.replace(AI_COORD_RE, '[location held back]');
+    t = t.replace(AI_DEGREE_RE, '[location held back]');   // __70_ (S185R2-F2)
+    t = t.replace(AI_DECIMAL_RE, function (m, pre, num) { return Math.abs(parseFloat(num)) <= 180 ? pre + '[location held back]' : m; });
+    t = t.replace(AI_EMAIL_RE, '[email held back]');
+    t = t.replace(AI_PHONE_NZ_RE, '[phone held back]');
+    t = t.replace(AI_PHONE_ANY_RE, function (m) { return AI_TYPED_DATE_RE.test(m.trim()) ? m : '[phone held back]'; });   // a typed date stays (__70_: also . and /)
+    t = t.replace(AI_PHONE_RUN_RE, function (m) {   // __70_ (S185R2-F1): (03) 545 1234, +64 (0)21 ..., 021.555.1234
+        if (m.replace(/\D/g, '').length < 8) return m;
+        return AI_TYPED_DATE_RE.test(m.trim()) ? m : '[phone held back]';
+    });
+    return t;
+}
+
+/**
+ * __69_ (S180-2): the copy of the answers that may go to the AI. Built from the report, never the sheet: internal _ fields,
+ * signature, GPS-named fields, photos and data: values dropped; every remaining value (and label) cleaned by _aiCleanText_.
+ * The email still prints the original answers, so nothing is lost. Pure.
+ */
+function _aiSafeAnswers_(reportObj) {
+    const out = {};
+    Object.keys(reportObj || {}).forEach(function (k) {
+        if (String(k).charAt(0) === '_') return;
+        if (AI_SKIP_KEYS.indexOf(k) > -1) return;
+        if (/\bgps\b/i.test(k)) return;
+        const v = reportObj[k];
+        if (v === null || v === undefined) return;
+        let s = (typeof v === 'object') ? JSON.stringify(v) : String(v);
+        if (/^\s*data:/i.test(s)) return;
+        s = s.replace(/\{\{PHOTO_\d+\}\}/g, '').trim();
+        if (!s) return;
+        out[_aiCleanText_(k)] = _aiCleanText_(s);
+    });
+    return out;
+}
+
+/**
+ * __69_ (S180-2, S183-F4): the AI text for one form email, or null. AI only when ALL hold: a key is set; not Note to Self;
+ * the template's Templates column AJ (headed "AI Scribe") says Yes; the post is not an alarm. Never throws.
+ */
+function _aiScribeFor_(p, reportObj, notes, safeTName, aiCell, aiHdr) {
+    try {
+        if (!_geminiKey_()) return null;
+        if (safeTName === 'note to self') return null;
+        if (_hdrNorm_(aiHdr) !== _hdrNorm_(AI_SCRIBE_HEADER)) return null;
+        if (String(aiCell == null ? '' : aiCell).trim().toLowerCase() !== 'yes') return null;
+        const st = String((p && p['Alarm Status']) || '').toUpperCase();
+        if (AI_ALARM_WORDS.some(function (w) { return st.indexOf(w) > -1; })) return null;
+        const text = smartScribe(_aiSafeAnswers_(reportObj), String((p && p['Template Name']) || ''), notes, p && p['Worker Name']);
+        return text ? { text: text } : null;
+    } catch (e) {
+        _svcFail_('ai', p && p['Worker Name'], 'error: ' + String(e).substring(0, 100));
+        return null;
+    }
+}
+
+/** __69_: the AI block of the form email (above the notes, which stay as they are). */
+function _aiEmailBlock_(text) {
+    return '<div style="background:#eef2ff;padding:15px;border-radius:8px;margin-bottom:20px;border-left:4px solid #6366f1;">' +
+        '<p style="margin:0 0 8px 0;font-size:12px;font-weight:bold;color:#4338ca;">' + _h_(AI_HEADING) + '</p>' +
+        '<p style="white-space:pre-wrap;margin:0;font-size:14px;line-height:1.6;">' + _h_(text) + '</p>' +
+        '<p style="margin:10px 0 0 0;font-size:12px;color:#6b7280;">' + _h_(AI_HELD_LINE) + '</p></div>';
+}
+
+/** __69_: "3.8" -> [3, 8]. */
+function _geminiVer_(v) { return String(v || '0').split('.').map(function (x) { return parseInt(x, 10) || 0; }); }
+
+/**
+ * __69_ (S180-5, S183-F3): choose the Gemini model. Stable "gemini-<version>-flash" or "-flash-lite" names that support
+ * generateContent; newest version first, plain Flash before Flash-Lite at the same version; if none, the old "any flash, then
+ * any pro" rule. useCache: the 6-hour cache first. Returns { model, candidates, capable, why }. Never throws.
+ */
+function _geminiChoose_(apiKey, useCache, noStore) {   // __70_: noStore - do not save the choice in the 6-hour memory (Diagnostics)
+    let cache = null;
+    try { cache = CacheService.getScriptCache(); } catch (_) { cache = null; }
+    if (useCache && cache) {
+        try { const c = cache.get(GEMINI_MODEL_CACHE_KEY); if (c) return { model: c, candidates: [c], capable: [c], why: 'cached' }; } catch (_) {}
+    }
+    try {
+        const resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + apiKey, { method: 'get', muteHttpExceptions: true });
+        const code = resp.getResponseCode();
+        if (code !== 200) return { model: null, candidates: [], capable: [], why: 'the model list answered HTTP ' + code };
+        const models = (JSON.parse(resp.getContentText()) || {}).models || [];
+        const capable = models.filter(function (m) { return m && m.name && m.supportedGenerationMethods && m.supportedGenerationMethods.indexOf('generateContent') > -1; })
+                              .map(function (m) { return String(m.name).replace(/^models\//, ''); });
+        const cand = capable.filter(function (n) { return GEMINI_STABLE_RE.test(n); }).sort(function (a, b) {
+            const ma = GEMINI_STABLE_RE.exec(a), mb = GEMINI_STABLE_RE.exec(b);
+            const va = _geminiVer_(ma[1]), vb = _geminiVer_(mb[1]);
+            for (let i = 0; i < Math.max(va.length, vb.length); i++) { const d = (vb[i] || 0) - (va[i] || 0); if (d) return d; }
+            return (ma[2] ? 1 : 0) - (mb[2] ? 1 : 0);
+        });
+        let model = cand[0] || null, why = model ? 'newest stable Flash' : '';
+        if (!model) {
+            model = capable.find(function (m) { return m.indexOf('flash') > -1; }) || capable.find(function (m) { return m.indexOf('pro') > -1; }) || null;
+            why = model ? 'no stable gemini-N-flash name listed - the old rule (any flash, then any pro)' : 'no model that can write text is listed';
+        }
+        if (model && cache && !noStore) { try { cache.put(GEMINI_MODEL_CACHE_KEY, model, GEMINI_MODEL_CACHE_S); } catch (_) {} }
+        return { model: model, candidates: cand.length ? cand : (model ? [model] : []), capable: capable, why: why };
+    } catch (e) {
+        return { model: null, candidates: [], capable: [], why: 'the model list could not be read (' + String(e).substring(0, 60) + ')' };
+    }
+}
+
+/**
+ * __69_ (R14): one generateContent call; on a 404 the cache is cleared and ONE more model is tried - the one the reply names
+ * (when the list holds it), else the next candidate. At most two generate calls. opts.model: start with this model.
+ * Returns { ok, text, code, model, tried, why, body }. Never throws.
+ */
+function _geminiGenerate_(apiKey, text, opts) {
+    const tried = [];
+    let model = opts && opts.model;
+    if (!model) { const ch = _geminiChoose_(apiKey, true); model = ch.model; if (!model) return { ok: false, tried: tried, why: ch.why || 'no model' }; }
+    let last = { ok: false, tried: tried, why: 'not tried' };
+    for (let attempt = 0; attempt < 2 && model; attempt++) {
+        tried.push(model);
+        let code = 0, body = '';
+        try {
+            const resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + apiKey,
+                { method: 'post', contentType: 'application/json', payload: JSON.stringify({ contents: [{ parts: [{ text: text }] }] }), muteHttpExceptions: true });
+            code = resp.getResponseCode(); body = String(resp.getContentText() || '');
+        } catch (e) {
+            return { ok: false, tried: tried, model: model, why: 'no answer (' + String(e).substring(0, 60) + ')' };
+        }
+        if (code === 200) {
+            let out = '';
+            try { const j = JSON.parse(body); out = String(j.candidates[0].content.parts[0].text || ''); } catch (_) { out = ''; }
+            if (attempt === 1) { try { CacheService.getScriptCache().put(GEMINI_MODEL_CACHE_KEY, model, GEMINI_MODEL_CACHE_S); } catch (_) {} }
+            return { ok: true, text: out, code: code, model: model, tried: tried };
+        }
+        last = { ok: false, code: code, model: model, tried: tried, why: 'HTTP ' + code, body: body.substring(0, 300) };
+        if (code !== 404 || attempt === 1) return last;
+        try { const c = CacheService.getScriptCache(); try { c.remove(GEMINI_MODEL_CACHE_KEY); } catch (_) { c.put(GEMINI_MODEL_CACHE_KEY, '', 1); } } catch (_) {}
+        const fresh = _geminiChoose_(apiKey, false);
+        const named = (body.match(/models\/[A-Za-z0-9._-]+/g) || []).map(function (x) { return x.replace(/^models\//, ''); })
+                          .filter(function (n) { return n !== model && fresh.capable.indexOf(n) > -1; });
+        const next = named[0] || fresh.candidates.filter(function (n) { return n !== model; })[0] || null;
+        try { const c2 = CacheService.getScriptCache(); try { c2.remove(GEMINI_MODEL_CACHE_KEY); } catch (_) { c2.put(GEMINI_MODEL_CACHE_KEY, '', 1); } } catch (_) {}
+        if (!next) { last.why = 'HTTP 404 and no other model to try'; return last; }
+        model = next;
+    }
+    return last;
+}
+
+/** __69_ (S132-1): a Google Maps directions link for a trip's saved route ('lat,lng;lat,lng'): first to last point through up
+ *  to 8 evenly spaced points, or '' when fewer than 2 points. Built from numbers only. Pure. */
+function _travelRouteLink_(trail) {
+    const pts = String(trail == null ? '' : trail).split(/[;|]/).map(function (seg) {
+        const a = seg.split(','), lat = parseFloat(a[0]), lng = parseFloat(a[1]);
+        return (isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)) ? [lat, lng] : null;
+    }).filter(Boolean);
+    if (pts.length < 2) return '';
+    const f = function (p) { return p[0].toFixed(5) + ',' + p[1].toFixed(5); };
+    const mid = [];
+    const inner = pts.length - 2;
+    const n = Math.min(8, inner);
+    for (let i = 1; i <= n; i++) mid.push(pts[Math.round(i * (inner + 1) / (n + 1))]);
+    return 'https://www.google.com/maps/dir/?api=1&origin=' + f(pts[0]) + '&destination=' + f(pts[pts.length - 1]) +
+           (mid.length ? '&waypoints=' + mid.map(f).join('%7C') : '') + '&travelmode=driving';
+}
+
+// ---------------------------------------------------------------- C1-lite: duplicate-post memory (S183 design 5)
+
+const IDEM_V2_KEY = 'IDEM_KEYS_V2';
+const IDEM_V2_MAX = 500;
+
+/** __69_ (C1-lite): a short hash of an idempotency key (53 bits, base 36, at most 11 characters). Plain code, no platform call. */
+function _idemHash_(str) {
+    const s = String(str);
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) {
+        const ch = s.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+// __69_ END OF SECTION
