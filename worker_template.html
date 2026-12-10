@@ -707,7 +707,7 @@ button.t2-busy { opacity: 0.6; pointer-events: none; }
  <img id="headerLogo" src="./icon.png" class="w-10 h-10 rounded-lg object-contain shadow-sm" alt="Logo">
  <h1 class="text-xs font-black tracking-wider leading-tight" style="color: var(--text-on-primary)">
  <span id="headerOrgName">OTG</span><br><span class="italic" style="color: var(--accent)">Safety On-The-Go!</span>
- <br><span id="headerBuild" class="font-mono" style="opacity:0.6;font-size:9px;letter-spacing:0;font-weight:700">worker__46_</span>
+ <br><span id="headerBuild" class="font-mono" style="opacity:0.6;font-size:9px;letter-spacing:0;font-weight:700">worker__47_</span>
  </h1>
  </div>
  <div class="flex items-center">
@@ -920,6 +920,8 @@ button.t2-busy { opacity: 0.6; pointer-events: none; }
   <button onclick="setQuickDuration(120)" class="dur-btn py-1.5 rounded text-xs font-black border border-gray-600 bg-gray-700/50 text-gray-200" aria-label="2 hours">2 hr</button>
   <button onclick="setQuickDuration(180)" class="dur-btn py-1.5 rounded text-xs font-black border border-gray-600 bg-gray-700/50 text-gray-200" aria-label="3 hours">3 hr</button>
   <button onclick="setQuickDuration(240)" class="dur-btn py-1.5 rounded text-xs font-black border border-gray-600 bg-gray-700/50 text-gray-200" aria-label="4 hours">4 hr</button>
+  <!-- S217 (S216-D3): test installs only; shown when config.json has "testFiveMinuteVisit": true (see applyConfig) -->
+  <button id="durTest5" onclick="setQuickDuration(5)" class="dur-btn hidden py-1.5 rounded text-xs font-black border border-gray-600 bg-gray-700/50 text-gray-200" aria-label="5 minutes, test only">5m TEST</button>
   </div>
   </div>
  </div>
@@ -1289,7 +1291,7 @@ button.t2-busy { opacity: 0.6; pointer-events: none; }
  <div class="flex-1">
  <div class="text-sm text-gray-300 font-bold mb-1">App Version</div>
  <div id="appVersion" class="text-sm font-mono text-blue-400">—</div>
- <div id="appBuild" class="text-xs font-mono text-gray-400">worker__46_</div>
+ <div id="appBuild" class="text-xs font-mono text-gray-400">worker__47_</div>
  <div id="swBuild" class="text-xs font-mono text-gray-500" title="The app build held by the service worker">sw: checking</div>
  </div>
  <div class="flex-1">
@@ -2018,7 +2020,7 @@ const RISK_WELFARE_MAP = {
 //           otg- plus 24 random characters (made on the phone, 96 bits, never Math.random), and "Share it with my contact" sends
 //           the name and the steps through the share sheet (or copies them). A box that already has a topic is never replaced.
 // =============================================================================
-const WORKER_BUILD = 'worker__46_';
+const WORKER_BUILD = 'worker__47_';
 
 const CONFIG = {
  url: '',
@@ -2317,6 +2319,11 @@ function applyConfig(cfg) {
 
  // Theme — applied to CSS custom properties immediately
  if (cfg.theme) applyTheme(cfg.theme);
+
+ // S217 (S216-D3): test installs only - the "5m TEST" duration chip shows only when config.json has "testFiveMinuteVisit": true
+ // (exactly true; anything else hides it). The Factory does not write this key, so a regenerated pack drops it. Grace, warnings,
+ // alarm and welfare timing are not changed: a 5-minute visit is timed by the same rules as any other.
+ try { const _t5 = document.getElementById('durTest5'); if (_t5) _t5.classList.toggle('hidden', cfg.testFiveMinuteVisit !== true); } catch (_) {}
 
  // Logo
  const logoUrl = cfg.logoUrl || './icon.png';
@@ -5874,7 +5881,9 @@ function _w46QuietAlarm() {
     if (alarmGpsPulseInterval) return;   // already running (a PANIC or an earlier call started it)
     if (gpsWatchId === null && typeof startGPSMonitoring === 'function') startGPSMonitoring();
     gpsCurrentIntervalMs = GPS_MIN_INTERVAL_MS; _w39GpsPinNow();
-    _startAlarmGpsPulse();
+    const _owed = _alarmFixPending;   /* S217 (worker S214R-F1) */ // _startAlarmGpsPulse() clears the owed first-fix flag;
+    _startAlarmGpsPulse();                                            // put it back, so with no fix at the grace time the
+    if (_owed) _alarmFixPending = true;                               // first real position still goes the moment GPS locks
   } catch (_) {}
 }
 
