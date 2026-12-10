@@ -913,6 +913,7 @@ function _busyPathAlert_(p) {
         // Read-only lookup of the worker's open row notes, so triggerAlerts() can
         // detect Critical Timing and travel wording exactly as the normal path does.
         const alertPayload = Object.assign({}, p);
+        delete alertPayload['Row Under Duress'];   // __73_ (backend S214R-F1): set below from col K only
         let visitNotes = '';
         try {
             const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Visits');
@@ -1387,6 +1388,7 @@ function handleResolvePost(p) {
     handleSafetyResolution(p, true, _hqAudience, _stillMonitored);   // __53_: ONSITE - "still being monitored" wording
 }
 function handleWorkerPost(p) {
+    if (p) delete p['Row Under Duress'];   // __73_ (backend S214R-F1): never taken from a post - set below from col K only
     // ── IDEMPOTENCY GUARD ────────────────────────────────────────────────────
     // The IndexedDB outbox on the worker device retries failed deliveries until
     // it receives an HTTP 200. Under no-cors mode the response is always opaque,
@@ -1597,7 +1599,11 @@ function handleWorkerPost(p) {
                         const _existingRank   = _alarmRank_(_existingStatus);
                         if (_existingRank === 5) p['Row Under Duress'] = 'true';   // __72_ (S211-D2): read by triggerAlerts (overdue alerts only)
                         const _existingIsHigh = _existingRank >= 2;
-                        const _incomingClears = !!_pinClearNote || ['USER_SAFE', 'EXTENDED', 'DEPARTED', 'COMPLETED'].some(s => _incomingStatus.includes(s));
+                        // __73_ (S218-F1, S218-D1): while col K holds a DURESS only a PIN clear (or HQ) ends it. An Extend, End visit or
+                        // Completed from the phone is recorded (notes, report, position) but col K and the due time stay, so the alerts go on.
+                        const _duressHold = _existingRank === 5 && !_pinClearNote && ['EXTENDED', 'DEPARTED', 'COMPLETED'].some(s => _incomingStatus.includes(s));
+                        if (_duressHold) polishedNotes = '[DURESS STILL OPEN ' + _fmtLocal_(ts, 'h:mm:ss a') + ' - ' + _incomingStatus.trim() + ' from the phone did not clear it] ' + (polishedNotes || '');
+                        const _incomingClears = !_duressHold && (!!_pinClearNote || ['USER_SAFE', 'EXTENDED', 'DEPARTED', 'COMPLETED'].some(s => _incomingStatus.includes(s)));
                         const _incomingIsLow  = !_incomingClears && _alarmRank_(_incomingStatus) < _existingRank;
                         const _isGpsPulse     = _incomingStatus.includes('ALARM_GPS_PULSE');
                         // __45_ (F89-4): a standard OVERDUE ALARM queued before a PIN clear or extend can land after it, carrying
@@ -1630,8 +1636,9 @@ function handleWorkerPost(p) {
                                 if (_cv) _mergeMark = { rowNum: targetRow, worker: workerName, claimVal: _cv };
                             }
                         } else if (!_isGpsPulse) {
-                            _audit_(_wfMiss ? 'handleWorkerPost:welfare-miss' : _staleAlarm ? 'handleWorkerPost:stale-alarm' : _isRoutineNoK ? 'handleWorkerPost:k-kept' : 'handleWorkerPost:skip', workerName, targetRow, rowData[10], '', _origIncoming, p.idempotencyKey,
-                                    _wfMiss ? 'missed welfare check - col K is written by the ladder step (R03)'
+                            _audit_(_duressHold ? 'handleWorkerPost:duress-kept' : _wfMiss ? 'handleWorkerPost:welfare-miss' : _staleAlarm ? 'handleWorkerPost:stale-alarm' : _isRoutineNoK ? 'handleWorkerPost:k-kept' : 'handleWorkerPost:skip', workerName, targetRow, rowData[10], '', _origIncoming, p.idempotencyKey,
+                                    _duressHold ? 'DURESS open - ' + _incomingStatus.trim() + ' from the phone does not clear it; col K and the due time kept (S218-D1)'
+                                    : _wfMiss ? 'missed welfare check - col K is written by the ladder step (R03)'
                                     : _staleAlarm ? 'standard OVERDUE ALARM for an earlier due time - col K not written (F89-4)'
                                     : _isRoutineNoK ? 'routine status - col K not written (item 8)'
                                     : criticalBridgeSuppressed ? 'Critical Timing ladder already started - col K not written'
@@ -1664,7 +1671,10 @@ function handleWorkerPost(p) {
                         // __42_ B3: on an existing row the due time only moves LATER (extend, PIN clear after due).
                         // A post queued on the phone before the change still carries the old due time; letting it
                         // write col U would put the ladder back on the old due time.
-                        if (p['Anticipated Departure Time'] && deptCol > -1) {
+                        if (_duressHold && p['Anticipated Departure Time'] && deptCol > -1) {   // __73_ (S218-D1): the alerts are not put back
+                            _audit_('handleWorkerPost:due-kept', workerName, targetRow, '', '', _origIncoming, p.idempotencyKey,
+                                    'DURESS open - the due time in this post was not applied; col U kept at ' + String(rowData[20]));
+                        } else if (p['Anticipated Departure Time'] && deptCol > -1) {
                             const _newDue = new Date(p['Anticipated Departure Time']);
                             const _oldDue = new Date(rowData[20]);
                             if (!isNaN(_newDue.getTime()) && !isNaN(_oldDue.getTime()) && rowData[20] && _newDue.getTime() < _oldDue.getTime() - 1000) {
@@ -1699,7 +1709,7 @@ function handleWorkerPost(p) {
                             _welfareOk_(sheet, targetRow, rowData, p, ts, workerName);
                         } else if (_pinClearNote.indexOf('restored') > -1) {
                             _welfareAfterPinClear_(sheet, targetRow, rowData, ts, workerName);
-                        } else if (_incomingStatus.trim() === 'EXTENDED') {
+                        } else if (_incomingStatus.trim() === 'EXTENDED' && !_duressHold) {   // __73_ (S218-D1)
                             _welfareAfterExtend_(sheet, targetRow, rowData, ts, workerName);   // __51_ (F102-1)
                         }
                         existingVisitNotes = String(rowData[11] || '');
@@ -2315,14 +2325,16 @@ function triggerAlerts(p, type) {
         : null;
     let   gpsText  = hasGPS   // __47_ (R51): let - the time or the site position is added below
         ? `<a href="${gpsLink}" style="color:#2563eb;">${_h_(rawGPS.trim())}</a>`
-        : `Not available — please use the address above to locate the worker.`;
+        : `Not available — please use the address above to locate ${_h_(_firstName_(p['Worker Name']) || 'the worker')}.`;
     // __43_ (Decision C): the SMS-only reverse geocode moved into the SMS step below. It used to run here, first,
     // delaying every alert (ntfy included) by a Nominatim round trip.
 
     // ── STATUS-SPECIFIC MESSAGING ──────────────────────────────────────────
     const status        = (p['Alarm Status'] || '').toUpperCase();
     const workerName    = p['Worker Name']    || 'The worker';
-    const workerFirst   = workerName.split(' ')[0];
+    const workerFirst   = _firstName_(p['Worker Name']) || 'the worker';   // __73_ (Request B): titles skipped; 'the worker' when none
+    const _WhoC         = workerFirst === 'the worker' ? 'The worker' : workerFirst;   // __73_: at the start of a sentence
+    const _duressLead   = _duressLead_(workerFirst);   // __73_ (S216-D2, S218-D2)
     // __47_ (R45, wording approved by Russell 22 Oct): for DURESS alerts (ntfy first line and an email step).
     const _duressCallLine = `If you call: the call may be overheard. Keep it calm and ordinary, and listen for any code phrase you have agreed with ${workerFirst}.`;
     const workerPhone    = _formatPhoneDisplay(p['Worker Phone Number']);
@@ -2351,6 +2363,7 @@ function triggerAlerts(p, type) {
     // title, the SMS and the email subject use the plain values above (escaping there would show "&amp;").
     const _hWorkerName = _h_(workerName), _hWorkerFirst = _h_(workerFirst), _hLocationName = _h_(locationName),
           _hLocationAddr = _h_(locationAddr), _hNotes = _h_(notes), _hBattery = _h_(battery), _hStatus = _h_(status);
+    const _hWho = _hWorkerFirst, _hWhoC = _h_(_WhoC), _hWhose = _h_(workerFirst + "'s"), _hWhoseC = _h_(_WhoC + "'s");   // __73_ (Request B)
 
     // Detect travel visit and extract start GPS from [START_GPS:...] tag in visit notes.
     // visitNotes contains the original TRAVELLING row Notes:
@@ -2377,7 +2390,7 @@ function triggerAlerts(p, type) {
     const _siteFix        = (!isTravel && !hasValidGps && !status.includes('TEST_ALERT')) ? _siteCoords_(locationName) : null;
     const _siteMapUrl     = _siteFix ? 'https://maps.google.com/?q=' + _siteFix.lat + '%2C' + _siteFix.lng : '';
     if (hasGPS && _gpsAtText) gpsText += ` <span style="color:#6b7280;">(at ${_gpsAtText})</span>`;
-    else if (!hasGPS && _siteFix) gpsText = `<a href="${_siteMapUrl}" style="color:#2563eb;">${_siteFix.lat}, ${_siteFix.lng}</a> - the site's recorded position, not a live position from the worker's phone.`;
+    else if (!hasGPS && _siteFix) gpsText = `<a href="${_siteMapUrl}" style="color:#2563eb;">${_siteFix.lat}, ${_siteFix.lng}</a> - the site's recorded position, not a live position from ${_hWhose} phone.`;
     const startGPSClean   = startGPS   ? _gpsUrl(startGPS)   : null;
     const currentGPSClean = currentGPS ? _gpsUrl(currentGPS) : null;
 
@@ -2450,7 +2463,8 @@ function triggerAlerts(p, type) {
     const _isOverdueFamily = !/DURESS|PANIC|SOS|TEST_ALERT/.test(status) && /OVERDUE|EMERGENCY|CRITICAL TIMING/.test(status);
     // __72_ (S211-D2, Russell 5 Dec): an overdue alert for a visit row that holds a DURESS - no tap-to-call, no "Call worker"
     // button, and the R45 duress call line in the push and the email. Set by _escalationPayload_, handleWorkerPost, _busyPathAlert_.
-    const _duressRow72 = _isOverdueFamily && String(p['Row Under Duress'] || '') === 'true';
+    // __73_ (S215-D1, S216-D2): every alert for a row under DURESS (overdue, Critical Timing, welfare, re-sends, a PANIC posted on it).
+    const _duressRow72 = !/DURESS|TEST_ALERT/.test(status) && String(p['Row Under Duress'] || '') === 'true';
     const _dueAt     = _alertDue_(p['Anticipated Departure Time']);
     const _nowMs     = new Date().getTime();
     const _overMin   = (_isOverdueFamily && _dueAt && _nowMs >= _dueAt.getTime()) ? Math.floor((_nowMs - _dueAt.getTime()) / 60000) : null;
@@ -2468,15 +2482,15 @@ function triggerAlerts(p, type) {
     const _wfVisitDue = _wfAt ? _alertDue_(p['Visit Due']) : null;
     if (_wfAt) _dueSentence = `<strong>${_hWorkerName} did not answer a welfare check at ${_wfClock}` +
         (_wfMin >= 1 ? ` (${_wfMin} minute${_wfMin === 1 ? '' : 's'} ago).` : '.') + '</strong>' +
-        (_wfVisitDue ? ` Their visit was due to end at ${_clockText_(_wfVisitDue)}.` : '');
+        (_wfVisitDue ? ` ${_hWhoseC} visit was due to end at ${_clockText_(_wfVisitDue)}.` : '');
     // __46_ (R37): steps for any contact - a manager, a friend or family - who may not know the site.
     const _plainSteps = isTravel
         ? `<li><strong>Call or text ${_hWorkerFirst} now</strong> on ${workerPhoneLink}</li>
-            <li>If there is no answer, check whether they have arrived at <strong>${_hLocationName}</strong> - contact someone there, or anyone who may know where they are</li>
-            <li>If you cannot reach them and are worried, <strong>call emergency services (${EMERGENCY_NUMBER})</strong> and give the departure point and destination below</li>`
+            <li>If there is no answer, check whether ${_hWho} has arrived at <strong>${_hLocationName}</strong> - contact someone there, or anyone who may know where ${_hWho} is</li>
+            <li>If you cannot reach ${_hWho} and are worried, <strong>call emergency services (${EMERGENCY_NUMBER})</strong> and give the departure point and destination below</li>`
         : `<li><strong>Call or text ${_hWorkerFirst} now</strong> on ${workerPhoneLink}</li>
-            <li>If there is no answer, try anyone who may know where they are - the site, the person they were visiting, or their workplace</li>
-            <li>If you cannot reach them and are worried, <strong>call emergency services (${EMERGENCY_NUMBER})</strong> and give the location below</li>`;
+            <li>If there is no answer, try anyone who may know where ${_hWho} is - the site, the person ${_hWho} was visiting, or ${_hWhose} workplace</li>
+            <li>If you cannot reach ${_hWho} and are worried, <strong>call emergency services (${EMERGENCY_NUMBER})</strong> and give the location below</li>`;
 
     // Colour, urgency label and action guidance are tailored to each status.
     let   headerColour  = '#dc2626';  // red  — default for alarms
@@ -2492,27 +2506,27 @@ function triggerAlerts(p, type) {
         statusLabel   = 'DURESS — SILENT ALARM';
         ntfyPriority  = 'urgent';
         ntfyTags      = 'rotating_light,purple_circle';
-        whatHappened  = `This worker has activated a <strong>DURESS signal</strong>. This may mean they are under threat and unable to speak freely. <strong>Please treat this as a real emergency.</strong>`;
+        whatHappened  = `${_hWhoC} has activated a <strong>DURESS signal</strong>. This may mean ${_hWho} is under threat and unable to speak freely. <strong>Please treat this as a real emergency.</strong>`;
         actionSteps   = `
             <li>Try to <strong>call or text ${_hWorkerFirst}</strong> on ${workerPhoneLink}</li>
             <li><strong>${_h_(_duressCallLine)}</strong></li>
-            <li>If there is no answer within a few minutes, contact someone at the site and ask them to check on the worker's safety</li>
-            <li>If you believe they are in danger, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong></li>
-            <li>Once contact is made, ask them to resolve the alert using their safety app or call their Safety Manager</li>`;
-        noteToContact = `Before escalating to police, consider that the worker may be unable to speak freely. A silent duress is designed to look like a normal message — do not reveal that you have received this alert if you speak to someone at the scene who could be the threat.`;
+            <li>If there is no answer within a few minutes, contact someone at the site and ask that person to check on ${_hWhose} safety</li>
+            <li>If you believe ${_hWho} is in danger, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong></li>
+            <li>Once contact is made, ask ${_hWho} to resolve the alert using ${_hWhose} safety app or call ${_hWhose} Safety Manager</li>`;
+        noteToContact = `Before escalating to police, consider that ${_hWho} may be unable to speak freely. A silent duress is designed to look like a normal message — do not reveal that you have received this alert if you speak to someone at the scene who could be the threat.`;
     }
     else if (status.includes('PANIC') || status.includes('SOS')) {
         headerColour  = '#dc2626';
         statusLabel   = 'PANIC / SOS — MANUAL ALARM';
         ntfyPriority  = 'urgent';
         ntfyTags      = 'rotating_light,red_circle';
-        whatHappened  = `This worker has <strong>manually triggered a SOS panic alarm</strong>. They may be in immediate danger.`;
+        whatHappened  = `${_hWhoC} has <strong>manually triggered a SOS panic alarm</strong>. ${_hWhoC} may be in immediate danger.`;
         actionSteps   = `
             <li>Try to <strong>call ${_hWorkerFirst}</strong> on ${workerPhoneLink} immediately</li>
-            <li>If there is no answer, contact someone at the site to check on the worker</li>
-            <li>If you believe they are in danger, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong></li>
-            <li>Once contact is made, ask them to clear the alarm using their app PIN</li>`;
-        noteToContact = `This alarm was triggered manually by the worker pressing the SOS button. It should be treated as a genuine alert unless confirmed otherwise.`;
+            <li>If there is no answer, contact someone at the site to check on ${_hWho}</li>
+            <li>If you believe ${_hWho} is in danger, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong></li>
+            <li>Once contact is made, ask ${_hWho} to clear the alarm using ${_hWhose} app PIN</li>`;
+        noteToContact = `This alarm was triggered manually by ${_hWho} pressing the SOS button. It should be treated as a genuine alert unless confirmed otherwise.`;
     }
     else if (status.includes('CRITICAL TIMING') || (status.includes('EMERGENCY') && isCriticalTiming)) {
         headerColour  = '#dc2626';
@@ -2520,27 +2534,27 @@ function triggerAlerts(p, type) {
         ntfyPriority  = 'urgent';
         ntfyTags      = 'rotating_light,red_circle';
         whatHappened  = isTravel
-            ? `This worker was <strong>travelling to ${_hLocationName}${travelDestAddr}</strong> and <strong>has not arrived at the scheduled time</strong>. They had activated Critical Timing Mode before departing — this bypasses the normal grace period and triggers an immediate alert. <strong>Please treat this as a genuine emergency.</strong>`
-            : `This worker <strong>did not check out at the scheduled time and had activated Critical Timing Mode</strong> before their visit. Critical Timing Mode is used when a worker has specific concern about the importance of timely contact — it bypasses the normal grace period and triggers an immediate alert. <strong>Please treat this as a genuine emergency.</strong>`;
+            ? `${_hWhoC} was <strong>travelling to ${_hLocationName}${travelDestAddr}</strong> and <strong>has not arrived at the scheduled time</strong>. ${_hWhoC} had activated Critical Timing Mode before departing — this bypasses the normal grace period and triggers an immediate alert. <strong>Please treat this as a genuine emergency.</strong>`
+            : `${_hWhoC} <strong>did not check out at the scheduled time and had activated Critical Timing Mode</strong> before ${_hWhose} visit. Critical Timing Mode is used when a worker has specific concern about the importance of timely contact — it bypasses the normal grace period and triggers an immediate alert. <strong>Please treat this as a genuine emergency.</strong>`;
         actionSteps   = isTravel
             ? `<li>Try to <strong>call ${_hWorkerFirst}</strong> on ${workerPhoneLink} immediately</li>
-            <li>If there is no answer, check whether they have arrived at <strong>${_hLocationName}</strong> — contact someone there if possible</li>
+            <li>If there is no answer, check whether ${_hWho} has arrived at <strong>${_hLocationName}</strong> — contact someone there if possible</li>
             <li>If unreachable, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong> and provide the departure point and intended destination above</li>`
             : `<li>Try to <strong>call ${_hWorkerFirst}</strong> on ${workerPhoneLink} immediately</li>
-            <li>If there is no answer, contact someone at the site to check on the worker's welfare</li>
+            <li>If there is no answer, contact someone at the site to check on ${_hWhose} welfare</li>
             <li>If unreachable, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong> and provide the location above</li>`;
         noteToContact = isTravel
-            ? `This alert was triggered immediately at the worker's scheduled arrival time because they had activated Critical Timing Mode before departing. Treat it with the same urgency as a manual panic alarm.`
-            : `This alert was triggered immediately at the worker's scheduled check-out time because they had activated Critical Timing Mode — indicating they had a specific concern about timing. Treat it with the same urgency as a manual panic alarm.`;
+            ? `This alert was triggered immediately at ${_hWhose} scheduled arrival time because ${_hWho} had activated Critical Timing Mode before departing. Treat it with the same urgency as a manual panic alarm.`
+            : `This alert was triggered immediately at ${_hWhose} scheduled check-out time because ${_hWho} had activated Critical Timing Mode — indicating ${_hWho} had a specific concern about timing. Treat it with the same urgency as a manual panic alarm.`;
 
         // Critical Timing repeat alerts (sent by checkOverdueVisits at due + 5 and due + 10).
         // statusLabel feeds the email subject, SMS and ntfy title, so it must carry the message alone.
         if (status.includes('CRITICAL TIMING FINAL NOTICE')) {
             statusLabel  = 'FINAL NOTICE — SAFETY STILL UNRESOLVED (CRITICAL TIMING) — NO FURTHER ALERTS';
-            whatHappened = `<strong>FINAL NOTICE — ${_hWorkerName} is still unaccounted for.</strong> This is the third and final automatic alert. Their safety has not been confirmed. <strong>No further alerts will be sent — please act now.</strong><br><br>` + whatHappened;
+            whatHappened = `<strong>FINAL NOTICE — ${_hWorkerName} is still unaccounted for.</strong> This is the third and final automatic alert. ${_hWhoseC} safety has not been confirmed. <strong>No further alerts will be sent — please act now.</strong><br><br>` + whatHappened;
         } else if (status.includes('CRITICAL TIMING REPEAT')) {
             statusLabel  = 'SECOND ALERT — ' + statusLabel;
-            whatHappened = `<strong>SECOND ALERT — there has still been no contact from ${_hWorkerName}.</strong> One final notice will follow if their safety is not confirmed.<br><br>` + whatHappened;
+            whatHappened = `<strong>SECOND ALERT — there has still been no contact from ${_hWorkerName}.</strong> One final notice will follow if ${_hWhose} safety is not confirmed.<br><br>` + whatHappened;
         }
         if (_dueSentence) whatHappened = _dueSentence + '<br><br>' + whatHappened;   // __46_ (R36)
     }
@@ -2550,24 +2564,24 @@ function triggerAlerts(p, type) {
         ntfyPriority  = 'urgent';
         ntfyTags      = 'rotating_light,red_circle';
         whatHappened  = isTravel
-            ? `This worker was <strong>travelling to ${_hLocationName}${travelDestAddr}</strong> and is <strong>significantly overdue</strong>. We have not been able to confirm their safety.`
-            : `This worker is <strong>significantly overdue</strong> and we have not been able to confirm their safety. Their grace period has expired.`;
+            ? `${_hWhoC} was <strong>travelling to ${_hLocationName}${travelDestAddr}</strong> and is <strong>significantly overdue</strong>. We have not been able to confirm ${_hWhose} safety.`
+            : `This worker is <strong>significantly overdue</strong> and we have not been able to confirm ${_hWhose} safety. ${_hWhoseC} grace period has expired.`;
         if (_dueSentence) {   // __46_ (R36/R37)
-            whatHappened = _dueSentence + (isTravel ? ` They were travelling to <strong>${_hLocationName}${travelDestAddr}</strong>.` : '') +
-                ' We have not been able to confirm their safety.' +
+            whatHappened = _dueSentence + (isTravel ? ` ${_hWhoC} was travelling to <strong>${_hLocationName}${travelDestAddr}</strong>.` : '') +
+                ' We have not been able to confirm ' + _hWhose + ' safety.' +
                 (_stdTier === 4 ? `<br><br>The main contact was first alerted at ${_firstAlertClock}. All contacts have now been alerted. <strong>This is the final automatic alert.</strong>` : '');
         }
         actionSteps   = isTravel
             ? `<li>Try to <strong>call ${_hWorkerFirst}</strong> on ${workerPhoneLink} immediately</li>
-            <li>Check whether they have arrived at <strong>${_hLocationName}</strong> — contact someone there if possible</li>
+            <li>Check whether ${_hWho} has arrived at <strong>${_hLocationName}</strong> — contact someone there if possible</li>
             <li>If unreachable after a reasonable effort, <strong>consider contacting emergency services (${EMERGENCY_NUMBER})</strong> and providing the departure point and intended destination above</li>`
             : `<li>Try to <strong>call ${_hWorkerFirst}</strong> on ${workerPhoneLink} immediately</li>
-            <li>Contact someone at the site to check on the worker's welfare</li>
+            <li>Contact someone at the site to check on ${_hWhose} welfare</li>
             <li>If unreachable after a reasonable effort, <strong>consider contacting emergency services (${EMERGENCY_NUMBER})</strong> and providing the location above</li>`;
         actionSteps   = _plainSteps;   // __46_ (R37)
         noteToContact = isTravel
-            ? `Before escalating to police, consider that the worker may still be en route, out of coverage, or have a flat battery. Try calling, texting, and checking with the destination first.`
-            : `Before escalating to police, consider that the worker may be out of mobile data coverage, may have closed the app, or may have a flat battery. Try calling, texting, and checking with the site first.`;
+            ? `Before escalating to police, consider that ${_hWho} may still be en route, out of coverage, or have a flat battery. Try calling, texting, and checking with the destination first.`
+            : `Before escalating to police, consider that ${_hWho} may be out of mobile data coverage, may have closed the app, or may have a flat battery. Try calling, texting, and checking with the site first.`;
     }
     else if (status.includes('OVERDUE') || status.includes('CRITICAL ESCALATION') || status.includes('OVERDUE WARNING')) {
         headerColour  = isCriticalTiming ? '#dc2626' : '#d97706';  // red if critical timing, amber otherwise
@@ -2578,33 +2592,33 @@ function triggerAlerts(p, type) {
         ntfyTags      = isCriticalTiming ? 'rotating_light,red_circle' : 'warning,yellow_circle';
         whatHappened  = isTravel
             ? (isCriticalTiming
-                ? `This worker was <strong>travelling to ${_hLocationName}${travelDestAddr}</strong> and <strong>has not arrived as scheduled</strong>. They had activated Critical Timing Mode before departing. <strong>Please act on this promptly.</strong>`
-                : `This worker was <strong>travelling to ${_hLocationName}${travelDestAddr}</strong> and <strong>has not arrived as scheduled</strong>. They may be delayed, unreachable, or in difficulty.`)
+                ? `${_hWhoC} was <strong>travelling to ${_hLocationName}${travelDestAddr}</strong> and <strong>has not arrived as scheduled</strong>. ${_hWhoC} had activated Critical Timing Mode before departing. <strong>Please act on this promptly.</strong>`
+                : `${_hWhoC} was <strong>travelling to ${_hLocationName}${travelDestAddr}</strong> and <strong>has not arrived as scheduled</strong>. ${_hWhoC} may be delayed, unreachable, or in difficulty.`)
             : (isCriticalTiming
-                ? `This worker <strong>has not checked out as scheduled and had activated Critical Timing Mode</strong> before their visit. Critical Timing Mode is used when a worker has specific concern about the importance of timely contact. <strong>Please act on this promptly.</strong>`
-                : `This worker <strong>has not checked out as scheduled</strong>. They may be delayed, unreachable, or in difficulty.`);
+                ? `${_hWhoC} <strong>has not checked out as scheduled and had activated Critical Timing Mode</strong> before ${_hWhose} visit. Critical Timing Mode is used when a worker has specific concern about the importance of timely contact. <strong>Please act on this promptly.</strong>`
+                : `${_hWhoC} <strong>has not checked out as scheduled</strong>. ${_hWhoC} may be delayed, unreachable, or in difficulty.`);
         if (_dueSentence) {   // __46_ (R36/R37)
             whatHappened = isCriticalTiming
                 ? _dueSentence + '<br><br>' + whatHappened
-                : _dueSentence + (isTravel ? ` They were travelling to <strong>${_hLocationName}${travelDestAddr}</strong> and may be delayed, unreachable, or in difficulty.`
-                                           : ' They may be delayed, unreachable, or in difficulty.');
+                : _dueSentence + (isTravel ? ` ${_hWhoC} was travelling to <strong>${_hLocationName}${travelDestAddr}</strong> and may be delayed, unreachable, or in difficulty.`
+                                           : ' ' + _hWhoC + ' may be delayed, unreachable, or in difficulty.');
             if (_stdTier === 2 || _stdTier === 3) whatHappened += `<br><br>You were first alerted at ${_firstAlertClock}. <strong>There has still been no contact.</strong>`;
         }
         actionSteps   = isTravel
             ? `<li>Try to <strong>call or text ${_hWorkerFirst}</strong> on ${workerPhoneLink}</li>
-            <li>Check whether they have arrived at <strong>${_hLocationName}</strong> — contact someone there if possible</li>
-            <li>If they remain unreachable and you have concerns, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong></li>`
+            <li>Check whether ${_hWho} has arrived at <strong>${_hLocationName}</strong> — contact someone there if possible</li>
+            <li>If ${_hWho} remains unreachable and you have concerns, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong></li>`
             : `<li>Try to <strong>call or text ${_hWorkerFirst}</strong> on ${workerPhoneLink}</li>
-            <li>If you cannot reach them, contact someone at the site and ask them to check on the worker's safety</li>
-            <li>If they remain unreachable and you have concerns, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong></li>`;
+            <li>If you cannot reach ${_hWho}, contact someone at the site and ask that person to check on ${_hWhose} safety</li>
+            <li>If ${_hWho} remains unreachable and you have concerns, <strong>contact emergency services (${EMERGENCY_NUMBER})</strong></li>`;
         if (!isCriticalTiming) actionSteps = _plainSteps;   // __46_ (R37)
         noteToContact = isTravel
             ? (isCriticalTiming
-                ? `This worker had activated Critical Timing Mode before departing, indicating a specific concern about timing. Treat this alert with higher urgency than a standard overdue travel notification.`
-                : `Before escalating to police, consider that the worker may be running late, out of coverage, or have a flat battery. Try calling, texting, and checking with the destination first.`)
+                ? `${_hWhoC} had activated Critical Timing Mode before departing, indicating a specific concern about timing. Treat this alert with higher urgency than a standard overdue travel notification.`
+                : `Before escalating to police, consider that ${_hWho} may be running late, out of coverage, or have a flat battery. Try calling, texting, and checking with the destination first.`)
             : (isCriticalTiming
-                ? `This worker had activated Critical Timing Mode before their visit, indicating a specific concern about timing. Treat this alert with higher urgency than a standard missed check-in.`
-                : `Before escalating to police, consider that the worker may be running late, out of coverage, or have a flat battery. Try calling, texting, and other contact methods first.`);
+                ? `${_hWhoC} had activated Critical Timing Mode before ${_hWhose} visit, indicating a specific concern about timing. Treat this alert with higher urgency than a standard missed check-in.`
+                : `Before escalating to police, consider that ${_hWho} may be running late, out of coverage, or have a flat battery. Try calling, texting, and other contact methods first.`);
     }
     else if (status.includes('TEST_ALERT')) {
         headerColour  = '#1d4ed8';  // blue — not a real emergency
@@ -2620,9 +2634,9 @@ function triggerAlerts(p, type) {
     }
     else {
         // Fallback for any other status (CRITICAL TIMING, LOW BATTERY, etc.)
-        whatHappened  = `A safety event has been recorded for this worker. Status: <strong>${_hStatus}</strong>.`;
+        whatHappened  = `A safety event has been recorded for ${_hWho}. Status: <strong>${_hStatus}</strong>.`;
         actionSteps   = `<li>Try to contact <strong>${_hWorkerFirst}</strong> on ${workerPhoneLink}</li>
-                         <li>If you have concerns about their safety, contact emergency services (${EMERGENCY_NUMBER})</li>`;
+                         <li>If you have concerns about ${_hWhose} safety, contact emergency services (${EMERGENCY_NUMBER})</li>`;
         noteToContact = '';
     }
 
@@ -2632,11 +2646,12 @@ function triggerAlerts(p, type) {
         ? (status.includes('FINAL NOTICE') ? 3 : status.includes('REPEAT') ? 2 : 0) : 0;
     const _idleAt = _idleRep ? _alertDue_(p['Alarm Raised At']) : null;
     const _idleClock = _idleAt ? _clockText_(_idleAt) : '';
+    const _idleDuress = _idleRep > 0 && status.includes('DURESS');   // __73_ (S216-D2): a DURESS repeat says DURESS first
     if (_idleRep === 3) {
-        statusLabel  = 'FINAL NOTICE - ' + statusLabel + ' - STILL NOT CLEARED - NO FURTHER ALERTS';
+        statusLabel  = (_idleDuress ? 'DURESS - FINAL NOTICE - SILENT ALARM' : 'FINAL NOTICE - ' + statusLabel) + ' - STILL NOT CLEARED - NO FURTHER ALERTS';
         whatHappened = `<strong>FINAL NOTICE - the alarm ${_hWorkerName} raised${_idleClock ? ' at ' + _h_(_idleClock) : ''} has still not been cleared.</strong> This is the third and final automatic alert. <strong>No further alerts will be sent - please act now.</strong><br><br>` + whatHappened;
     } else if (_idleRep === 2) {
-        statusLabel  = 'SECOND ALERT - ' + statusLabel + ' - STILL NOT CLEARED';
+        statusLabel  = (_idleDuress ? 'DURESS - SECOND ALERT - SILENT ALARM' : 'SECOND ALERT - ' + statusLabel) + ' - STILL NOT CLEARED';
         whatHappened = `<strong>SECOND ALERT - the alarm ${_hWorkerName} raised${_idleClock ? ' at ' + _h_(_idleClock) : ''} has not been cleared.</strong> One final notice will follow in 5 minutes if it is still not cleared.<br><br>` + whatHappened;
     }
 
@@ -2647,18 +2662,21 @@ function triggerAlerts(p, type) {
             statusLabel  = (_wfFinal ? 'FINAL NOTICE - ' : _wfRepeat ? 'SECOND ALERT - ' : '') + 'WELFARE CHECK NOT ANSWERED (CRITICAL TIMING)';
             whatHappened = _dueSentence + '<br><br>' +
                 (_wfFinal ? `<strong>FINAL NOTICE - ${_hWorkerName} is still unaccounted for.</strong> This is the third and final automatic alert. <strong>No further alerts will be sent - please act now.</strong><br><br>`
-                 : _wfRepeat ? `<strong>SECOND ALERT - there has still been no contact from ${_hWorkerName}.</strong> One final notice will follow if their safety is not confirmed.<br><br>` : '') +
+                 : _wfRepeat ? `<strong>SECOND ALERT - there has still been no contact from ${_hWorkerName}.</strong> One final notice will follow if ${_hWhose} safety is not confirmed.<br><br>` : '') +
                 `${_hWorkerName} had activated Critical Timing Mode for this visit, so timely contact matters. <strong>Please treat this as a genuine emergency.</strong>`;
             noteToContact = `The safety app asked ${_hWorkerFirst} "Are you OK?" at ${_wfClock} and there was no answer. Critical Timing Mode was on, so treat this with the same urgency as a manual panic alarm.`;
         } else {
             statusLabel  = (_stdTier === 4 ? 'EMERGENCY - ' : '') + 'WELFARE CHECK NOT ANSWERED';
-            whatHappened = _dueSentence + ' They may be unwell, unable to reach their phone, or in difficulty.' +
+            whatHappened = _dueSentence + ' ' + _hWhoC + ' may be unwell, unable to reach ' + _hWhose + ' phone, or in difficulty.' +
                 ((_stdTier === 2 || _stdTier === 3) ? `<br><br>You were first alerted at ${_firstAlertClock}. <strong>There has still been no contact.</strong>` : '') +
                 (_stdTier === 4 ? `<br><br>The main contact was first alerted at ${_firstAlertClock}. All contacts have now been alerted. <strong>This is the final automatic alert.</strong>` : '');
             noteToContact = `The safety app asked ${_hWorkerFirst} "Are you OK?" at ${_wfClock} and there was no answer. Before calling emergency services, consider that the phone may be out of reach, out of coverage or flat - try calling, texting and the site first.`;
         }
     }
     if (_duressRow72) actionSteps = `<li><strong>${_h_(_duressCallLine)}</strong></li>` + actionSteps;   // __72_ (S211-D2)
+    const _duressFollow = _duressRow72 || _idleDuress;   // __73_ (S216-D2): an alert that follows a DURESS
+    if (_duressFollow) whatHappened = `<strong>${_h_(_duressLead)}</strong><br><br>` + whatHappened;
+    if (_duressRow72) statusLabel = 'DURESS - ' + statusLabel;   // __73_ (S216-D2): email header and Status line (and the title below)
     const headerEmoji = status.includes('TEST_ALERT') ? '🧪' : '🚨';
 
     // __46_ (R36, Decision 3): plain hyphens in every label; on an overdue alert the overdue time leads the ntfy title,
@@ -2677,6 +2695,7 @@ function triggerAlerts(p, type) {
            : status.includes('CRITICAL TIMING REPEAT') ? 'SECOND ALERT - CRITICAL TIMING - WELFARE CHECK NOT ANSWERED'
            : `CRITICAL TIMING - WELFARE CHECK NOT ANSWERED (${_wfClock})`)
         : (_stdTier === 4 ? `EMERGENCY - WELFARE CHECK NOT ANSWERED (${_wfClock})` : `WELFARE CHECK NOT ANSWERED (${_wfClock})`);
+    if (_duressRow72 && _titleLabel.indexOf('DURESS') !== 0) _titleLabel = 'DURESS - ' + _titleLabel;   // __73_ (S216-D2): title, subject, SMS
     const _alertTitle = `${headerEmoji} ${_titleLabel} - ${workerName}`;
     const _smsLabel   = _titleLabel + ((_overMin !== null && !_wfAt && _titleLabel.indexOf('(due ') < 0) ? ` (due ${_dueClock})` : '');
 
@@ -2686,8 +2705,8 @@ function triggerAlerts(p, type) {
     const _ntfyExtra = {};
     // __47_ (R45): no tap-to-call on DURESS - a stray tap must not ring the worker's phone in front of a threat.
     if (workerPhoneTel && !status.includes('TEST_ALERT') && !status.includes('DURESS') && !_duressRow72) _ntfyExtra.click = 'tel:' + workerPhoneTel;   // __72_
-    const _ntfyActs = [];
-    if (workerPhoneTel && !_duressRow72) _ntfyActs.push('view, ' + _ntfyLabel_('📞 Call worker', 'Call worker') + ', tel:' + workerPhoneTel);
+    const _ntfyActs = [];   // __73_ (S215-D1): no "Call worker" button on any duress alert
+    if (workerPhoneTel && !_duressRow72 && !status.includes('DURESS')) _ntfyActs.push('view, ' + _ntfyLabel_('📞 Call worker', 'Call worker') + ', tel:' + workerPhoneTel);
     if (hasValidGps) _ntfyActs.push('view, ' + _ntfyLabel_('📍 Map', 'Map') + ', https://maps.google.com/?q=' + gpsLat + '%2C' + gpsLng);
     else if (_siteFix) _ntfyActs.push('view, ' + _ntfyLabel_('📍 Site map', 'Site map') + ', ' + _siteMapUrl);   // __47_ (R51)
     if (_ntfyActs.length) _ntfyExtra.actions = _ntfyActs.join('; ');
@@ -2705,11 +2724,12 @@ function triggerAlerts(p, type) {
     // __60_ (R78, Russell 5 Nov): the 3 words of the live fix, through the proxy (it gives up after 3 s); one message either way
     const _w3wPush = hasValidGps ? _w3wForPush_(gpsLat, gpsLng, workerName) : null;
     const ntfyMessage = [
+        _duressFollow ? _duressLead : '',   // __73_ (S216-D2, S218-D2)
         (status.includes('DURESS') || _duressRow72) ? _duressCallLine : '',   // __47_ (R45); __72_ (S211-D2)
         _idleRep === 3 ? `Final notice: the alarm raised${_idleClock ? ' at ' + _idleClock : ''} is still not cleared. No further alerts will be sent.` :   // __63_ (BE1)
         _idleRep === 2 ? `Second alert: the alarm raised${_idleClock ? ' at ' + _idleClock : ''} is still not cleared.` : '',
-        _wfAt ? `Did not answer a welfare check at ${_wfClock}${_wfMin >= 1 ? ' (' + _wfMin + ' min ago)' : ''}. Call ${workerFirst} now.` :   // __50_ (R03)
-        (_overMin !== null) ? `${isTravel ? 'Expected to arrive' : 'Was due'} ${_dueClock} - ${_overMin >= 1 ? 'now ' + _overMin + ' min overdue' : 'overdue now'}. Call ${workerFirst} now.` : '',   // __46_ (R36); __47_ (R51) trips
+        _wfAt ? `Did not answer a welfare check at ${_wfClock}${_wfMin >= 1 ? ' (' + _wfMin + ' min ago)' : ''}.${_duressRow72 ? '' : ' Call ' + workerFirst + ' now.'}` :   // __50_ (R03); __73_ (S214R-N5)
+        (_overMin !== null) ? `${isTravel ? 'Expected to arrive' : 'Was due'} ${_dueClock} - ${_overMin >= 1 ? 'now ' + _overMin + ' min overdue' : 'overdue now'}.${_duressRow72 ? '' : ' Call ' + workerFirst + ' now.'}` : '',   // __46_ (R36); __47_ (R51) trips; __73_ (S214R-N5)
         (_overMin !== null && _stdTier === 4) ? 'This is the final automatic alert.' : '',
         `Worker: ${workerName} · ${workerPhone}`,
         isTravel ? `Heading to: ${_isGeneralTrip ? 'not given (general travel)' : locationName + (locationAddr ? ' (' + locationAddr + ')' : '')}` : `Site: ${locationName}`,   // __47_ (R51)
@@ -2795,7 +2815,7 @@ function triggerAlerts(p, type) {
                        <li>Download the free <strong>ntfy app</strong> (links below)</li>
                        <li>Open the app and tap <strong>Subscribe to topic</strong></li>
                        <li>Choose a private topic name — anything memorable, e.g. <em>jane-safety-alerts</em></li>
-                       <li>Share that topic name with <strong>${_hWorkerFirst}</strong> so they can enter it in their safety app</li>
+                       <li>Share that topic name with <strong>${_hWorkerFirst}</strong> so ${_hWho} can enter it in ${_hWhose} safety app</li>
                      </ol>
                      <p style="margin:0 0 4px;font-size:11px;color:#6b7280">Download ntfy: <a href="https://apps.apple.com/app/ntfy/id1625396347" style="color:#16a34a">iOS App Store</a> · <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" style="color:#16a34a">Google Play</a> · <a href="https://ntfy.sh" style="color:#16a34a">Web browser</a></p>
                      <p style="margin:4px 0 0;font-size:11px;color:#6b7280">ntfy is free and open source. Topics are private — nobody can find yours unless you share the name.</p>
@@ -2904,6 +2924,30 @@ function triggerAlerts(p, type) {
         _pushFailRecord_('alarmpush', workerName, _pushFails, _alertTitle,
                          { primary: /@/.test(String(p['Emergency Contact Email'] || '')), escalation: /@/.test(String(p['Escalation Contact Email'] || '')) });
 
+}
+
+// __73_ (S218, 10 Dec 2026): S218-D1 (only a PIN clear or HQ ends a DURESS), S215-D1 (no "Call worker" on any duress alert),
+// S216-D2 / S218-D2 (DURESS first in every alert that follows one), Request B (the worker's first name, not they / their),
+// backend S214R-F1 (the duress flag never comes from a post), S214R-N5. Design: claude/S218_design_check_73.md.
+
+// __73_ (Request B): the worker's first name for contact alerts. The first word of the Staff column A name (the name the phone
+// posts), after any leading title (Rev, Revd, Fr, Dr, Mrs, Canon ... and "The"); a given name starting "Te" keeps its next word
+// (Te Aroha). A title followed by one word only (Rev Smith, Father Brown) gives the whole name as typed. '' when there is no name.
+const FIRST_NAME_TITLES = /^(?:the|mr|mrs|ms|miss|mx|dr|rev|revd|reverend|fr|father|sr|sister|br|brother|pastor|canon|ven|venerable|archdeacon|bishop|prof|professor|sir|dame|lady|lord|capt|captain|major|elder|deacon|imam|rabbi)\.?$/i;
+function _firstName_(name) {
+    const w = String(name == null ? '' : name).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return '';
+    let i = 0;
+    while (i < w.length && FIRST_NAME_TITLES.test(w[i])) i++;
+    if (i > 0 && w.length - i < 2) return w.join(' ').substring(0, 60);   // only titles, or a title and one word: as typed
+    let f = w[i];
+    if (/^te$/i.test(f) && i + 1 < w.length) f += ' ' + w[i + 1];
+    return f.substring(0, 40);
+}
+
+// __73_ (S216-D2, S218-D2, wording Russell 10 Dec): the first line of every alert that follows a DURESS.
+function _duressLead_(first) {
+    return 'DURESS still open - ' + (first || 'the worker') + ' has not cleared it.';
 }
 
 /**
@@ -5210,6 +5254,7 @@ function _sendAllClear_(p, stillMonitored, scope) {
     // 2. Draft the Resolution Messages
     const subject    = `✅ ALL CLEAR — ${p['Worker Name']} is safe`;
     const workerName = p['Worker Name'] || 'The worker';
+    const _acFirst = _firstName_(p['Worker Name']) || 'the worker', _acFirstC = _acFirst === 'the worker' ? 'The worker' : _acFirst;   // __73_ (Request B)
     const workerPhone = _formatPhoneDisplay(p['Worker Phone Number']);
     const resolvedAt  = _fmtLocal_(new Date(), "dd/MM/yyyy, h:mm:ss a");   // __47_ (R46)
     const workerPhoneTel2  = _cleanPhone((p['Worker Phone Number'] || '').toString()) || '';
@@ -5231,8 +5276,8 @@ function _sendAllClear_(p, stillMonitored, scope) {
       </td></tr>
       <tr><td style="background:#fff;padding:28px;border-radius:0 0 8px 8px">
         <p style="margin:0 0 20px">${salutation}</p>
-        <p style="margin:0 0 20px"><strong>${_h_(workerName)}</strong> has confirmed they are safe. The previous safety alert is now resolved. ${stillMonitored
-            ? '<strong>Their visit is still being monitored, and you will be alerted again if they do not check in on time.</strong>'
+        <p style="margin:0 0 20px"><strong>${_h_(workerName)}</strong> has been confirmed safe. The previous safety alert is now resolved. ${stillMonitored
+            ? '<strong>' + _h_(_acFirstC + "'s") + ' visit is still being monitored, and you will be alerted again if ' + _h_(_acFirst) + ' does not check in on time.</strong>'
             : '<strong>No further action is required.</strong>'}</p>
         <table cellpadding="0" cellspacing="0" style="font-size:13px;color:#374151">
           <tr><td style="color:#6b7280;padding:4px 12px 4px 0;white-space:nowrap">Worker:</td><td>${_h_(workerName)}</td></tr>
@@ -5240,7 +5285,7 @@ function _sendAllClear_(p, stillMonitored, scope) {
           <tr><td style="color:#6b7280;padding:4px 12px 4px 0;white-space:nowrap">Location:</td><td>${_h_(p['Location Name'] || 'Unknown')}</td></tr>
           <tr><td style="color:#6b7280;padding:4px 12px 4px 0;white-space:nowrap">Cleared at:</td><td>${resolvedAt}</td></tr>
         </table>
-        <p style="margin:20px 0 0;font-size:13px;color:#6b7280">If you have any concerns, please contact the worker directly on ${workerPhoneLink2}.</p>
+        <p style="margin:20px 0 0;font-size:13px;color:#6b7280">If you have any concerns, please contact ${_h_(_acFirst)} directly on ${workerPhoneLink2}.</p>
       </td></tr>
     </table>
   </td></tr>
@@ -5277,7 +5322,7 @@ function _sendAllClear_(p, stillMonitored, scope) {
         `Worker: ${p['Worker Name'] || 'Unknown'} · ${workerPhone}`,   // __46_ (R38): formatted, leading 0 restored
         `Location: ${p['Location Name'] || 'Unknown'}`,
         `Cleared: ${resolvedAt}`,
-        stillMonitored ? 'Their visit is still being monitored - you will be alerted again if they do not check in on time.' : ''  // __43_ D2
+        stillMonitored ? _acFirstC + "'s visit is still being monitored - you will be alerted again if " + _acFirst + ' does not check in on time.' : ''  // __43_ D2
     ].filter(Boolean).join('\n');
 
     const _acFails = [];   // __69_ (S177-T2): failed All Clear pushes, recorded after the last send
@@ -5812,7 +5857,7 @@ function _formsGps_(sheet, rowNum, p) {
 // watched from outside by Healthchecks.io (Layer 1), and no property is written on the minute run.
 
 /** Stamp of the template file itself (CONFIG.VERSION is injected by the Factory and can differ). */
-const TEMPLATE_BUILD = 'backend__72_';
+const TEMPLATE_BUILD = 'backend__73_';
 
 /**
  * How often each background job should succeed. maxHours is how late counts as STALE.
@@ -9262,7 +9307,7 @@ function _contactTopics_(worker) {
  */
 function _sendGpsFollowUp_(sheet, row, kind, rowNum) {
     const worker = String(row[2] || 'The worker');
-    const first = worker.split(' ')[0];
+    const first = _firstName_(worker) || 'the worker';   // __73_ (Request B)
     const gps = String(row[14] || '').replace(/\s+/g, '');
     const m = /^(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(gps);
     if (!m) { _audit_('alarm-gps:follow-up-skipped', worker, rowNum, '', '', '', '', 'position not a coordinate pair'); return; }
@@ -9275,10 +9320,11 @@ function _sendGpsFollowUp_(sheet, row, kind, rowNum) {
     const isDuress = kind === 'DURESS';
     const w3w = _w3wForPush_(lat, lng, worker);   // through the proxy with its 3 s cap (F118-2), or nothing
     const sentAt = _fmtLocal_(new Date(), 'dd/MM/yyyy, h:mm:ss a');
-    const title = '📍 POSITION NOW AVAILABLE - ' + worker;
-    const intro = worker + "'s " + kind + ' alarm alert went out without a GPS position. Their phone has now sent one. The alarm is still open.';
+    const title = '📍 ' + (isDuress ? 'DURESS - ' : '') + 'POSITION NOW AVAILABLE - ' + worker;   // __73_ (S216-D2)
+    const intro = worker + "'s " + kind + ' alarm alert went out without a GPS position. ' + (first === 'the worker' ? 'The worker' : first) + "'s phone has now sent one. The alarm is still open.";   // __73_ (Request B)
     const callLine = isDuress ? 'If you call: the call may be overheard. Keep it calm and ordinary, and listen for any code phrase you have agreed with ' + first + '.' : '';
     const msg = [
+        isDuress ? _duressLead_(first) : '',   // __73_ (S216-D2, S218-D2)
         callLine,
         intro,
         'GPS' + (atText ? ' (at ' + atText + ')' : '') + ': ' + link,
@@ -9289,10 +9335,11 @@ function _sendGpsFollowUp_(sheet, row, kind, rowNum) {
     const extra = {};
     if (tel && !isDuress) extra.click = 'tel:' + tel;   // as the alarm alerts: no tap-to-call on DURESS
     const acts = [];
-    if (tel) acts.push('view, ' + _ntfyLabel_('📞 Call worker', 'Call worker') + ', tel:' + tel);
+    if (tel && !isDuress) acts.push('view, ' + _ntfyLabel_('📞 Call worker', 'Call worker') + ', tel:' + tel);   // __73_ (S215-D1)
     acts.push('view, ' + _ntfyLabel_('📍 Map', 'Map') + ', ' + link);
     extra.actions = acts.join('; ');
     const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">' +
+        (isDuress ? '<p><b>' + _h_(_duressLead_(first)) + '</b></p>' : '') +   // __73_ (S216-D2)
         (callLine ? '<p><b>' + _h_(callLine) + '</b></p>' : '') +
         '<p><b>' + _h_(intro) + '</b></p>' +
         '<p>GPS' + (atText ? ' (at ' + _h_(atText) + ')' : '') + ': <a href="' + link + '">' + lat + ', ' + lng + '</a></p>' +
@@ -9337,19 +9384,23 @@ function _newVisitBehindAlarm_(sheet, workerName, p, ts) {
         if (!lr) return false;
         const st = String(lr.status || '').toUpperCase();
         if (['DEPARTED', 'COMPLETED', 'DATA_ENTRY_ONLY', 'USER_SAFE', 'PRE_VISIT'].some(function (w) { return st.indexOf(w) > -1; })) return false;
-        if (lr.due !== '' && lr.due !== null && lr.due !== undefined && String(lr.due).trim() !== '') return false;
+        // __73_ (S218-D1): a visit or trip row counts only while it holds a DURESS (kept open after an Extend or End visit
+        // from the phone): its contacts get ALARM NOT CLEARED and HQ the email, as for an open alarm with no visit.
+        const _visitRow73 = lr.due !== '' && lr.due !== null && lr.due !== undefined && String(lr.due).trim() !== '';
+        if (_visitRow73 && _alarmRank_(st) !== 5) return false;
         if (_alarmRank_(st) < 4) return false;
         const notes = String(lr.data[11] || '');
         if (notes.indexOf(NEW_VISIT_TAG) > -1) return false;
         const tstr = _fmtLocal_(ts, 'h:mm:ss a');
         _notesAppend_(sheet, lr.row, NEW_VISIT_TAG + ' ' + tstr + ' - this alarm is still open; contacts and HQ being told - see Audit]');   // __65_ (S148R-F3): an attempt
         _audit_('handleWorkerPost:new-visit-behind-alarm', workerName, lr.row, lr.status, '', String(p['Alarm Status'] || ''), p.idempotencyKey,
-                'a new visit started while this alarm row (no due time) is open - contacts and HQ being messaged (see the alarm-behind-visit rows; a contact not reached is retried once after 3 min); row left open; its automatic repeats stop');
+                'a new visit started while this alarm row (' + (_visitRow73 ? 'a DURESS kept open on a visit row' : 'no due time') + ') is open - contacts and HQ being messaged (see the alarm-behind-visit rows; a contact not reached is retried once after 3 min); row left open; its automatic repeats stop');
         const parts = String(lr.data[LADDER_MEM_COL - 1] || '').split('|');
         const startIso = (IDLE_ALARM_LABELS.indexOf(String(parts[2] || '').trim()) > -1) ? parts[0] : '';
         const info = { worker: String(workerName || ''), row: lr.row, status: lr.status, start: startIso,
                        site: String(p['Location Name'] || ''), kind: String(p['Alarm Status'] || ''), at: ts,
-                       snap: lr.data.slice(0, 16), since: _alarmSince_(lr.data) };   // __64_ (BE5): the old row's contacts and start
+                       snap: lr.data.slice(0, 16), since: _visitRow73 ? '' : _alarmSince_(lr.data),   // __73_: col A of a visit row is its last post
+                       visitRow: _visitRow73 };   // __64_ (BE5): the old row's contacts and start
         info.retryKey = _ancClaim_(lr, info);   // __65_ (S148R-D1): claimed under the lock, before the send; never throws
         _sendOrQueue_('alarm-behind-visit', function () { _sendAlarmBehindVisit_(info); });   // __64_ (BE5): contacts, then HQ
         return true;
@@ -9368,7 +9419,7 @@ function _sendAlarmBehindVisitHq_(info) {
         const cLine = _alarmBehindVisitContactsLine_(info);   // __64_ (BE5): were the contacts asked to call?
         const subject = 'OTG - ' + who + ' started a new ' + (info.kind === 'TRAVELLING' ? 'trip' : 'visit') + ' while an alarm is still open (' + org + ')';
         const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">' +
-            '<p><b>' + _h_(who) + ' has started a new ' + (info.kind === 'TRAVELLING' ? 'trip' : 'visit') + ', but an alarm they raised earlier (with no visit running) is still open.</b></p>' +
+            '<p><b>' + _h_(who) + ' has started a new ' + (info.kind === 'TRAVELLING' ? 'trip' : 'visit') + ', but an alarm they raised earlier ' + (info.visitRow ? '(a DURESS during an earlier visit or trip)' : '(with no visit running)') + ' is still open.</b></p>' +
             (cLine ? '<p><b>' + _h_(cLine) + '</b></p>' : '') +
             '<table cellpadding="4" style="border-collapse:collapse">' +
             '<tr><td><b>Worker</b></td><td>' + _h_(info.worker) + '</td></tr>' +
@@ -9377,7 +9428,8 @@ function _sendAlarmBehindVisitHq_(info) {
             '<tr><td><b>New ' + (info.kind === 'TRAVELLING' ? 'trip' : 'visit') + '</b></td><td>' + _h_(info.site || '(no site name)') + ', started ' + _h_(_fmtLocal_(info.at, 'd MMM yyyy, h:mm:ss a')) + '</td></tr>' +
             '</table>' +
             '<p><b>What this means</b></p><ul>' +
-            '<li>The alarm was not cleared with the PIN (most likely the phone lost its saved alarm - for example the app data was reset, or another phone was used).</li>' +
+            '<li>The alarm was not cleared with the PIN (' + (info.visitRow ? 'the earlier visit or trip was extended or ended from the phone without it'
+                                                     : 'most likely the phone lost its saved alarm - for example the app data was reset, or another phone was used') + ').</li>' +
             '<li>The contacts get no more automatic alerts for the old alarm. The new ' + (info.kind === 'TRAVELLING' ? 'trip' : 'visit') + ' is watched as normal.</li>' +
             '<li>The Monitor\'s Resolve button acts on the worker\'s latest row (the new ' + (info.kind === 'TRAVELLING' ? 'trip' : 'visit') + '), so it cannot close the old alarm.</li>' +
             '</ul><p><b>What to do now</b></p><ol>' +
@@ -9483,7 +9535,7 @@ function _sendAlarmBehindVisit_(info) {
 function _sendAlarmNotCleared_(info) {
     const row = info.snap || [];
     const worker = String(row[2] || info.worker || '').trim() || 'The worker';
-    const first = worker.split(' ')[0];
+    const first = _firstName_(worker) || 'the worker';   // __73_ (Request B)
     const kind = _idleAlarmKind_(info.status);
     const isDuress = kind === 'DURESS';
     const what = info.kind === 'TRAVELLING' ? 'trip' : 'visit';
@@ -9493,16 +9545,17 @@ function _sendAlarmNotCleared_(info) {
     const phoneDisp = _formatPhoneDisplay(row[3]);
     const tel = _cleanPhone(String(row[3] || '')) || '';
     const sentAt = _fmtLocal_(new Date(), 'dd/MM/yyyy, h:mm:ss a');
-    const title = '⚠️ ALARM NOT CLEARED - ' + worker;
-    const body = worker + ' raised a ' + kind + ' alarm' + (raised ? ' at ' + raised : '') + '. It has not been cleared with their PIN, ' +
-        'but their phone has now started a new ' + what + (where ? ' (' + where + ')' : '') + '. Please call ' + first +
-        ' now to check they are safe. No more automatic alerts will be sent about this alarm.';
+    const title = '⚠️ ' + (isDuress ? 'DURESS - ' : '') + 'ALARM NOT CLEARED - ' + worker;   // __73_ (S216-D2)
+    const body = worker + ' raised a ' + kind + ' alarm' + (raised ? ' at ' + raised : '') + '. It has not been cleared with ' + first + "'s PIN, " +
+        'but ' + first + "'s phone has now started a new " + what + (where ? ' (' + where + ')' : '') + '. Please call ' + first +
+        " now to check on " + first + "'s safety. No more automatic alerts will be sent about this alarm.";   // __73_ (Request B)
     const callLine = isDuress ? 'If you call: the call may be overheard. Keep it calm and ordinary, and listen for any code phrase you have agreed with ' + first + '.' : '';
-    const msg = [callLine, body, 'Worker: ' + worker + ' · ' + phoneDisp, 'Sent: ' + sentAt].filter(Boolean).join('\n');
+    const msg = [isDuress ? _duressLead_(first) : '', callLine, body, 'Worker: ' + worker + ' · ' + phoneDisp, 'Sent: ' + sentAt].filter(Boolean).join('\n');
     const extra = {};
     if (tel && !isDuress) extra.click = 'tel:' + tel;   // as the alarm alerts: no whole-message tap-to-call on DURESS
-    if (tel) extra.actions = 'view, ' + _ntfyLabel_('📞 Call worker', 'Call worker') + ', tel:' + tel;
+    if (tel && !isDuress) extra.actions = 'view, ' + _ntfyLabel_('📞 Call worker', 'Call worker') + ', tel:' + tel;   // __73_ (S215-D1)
     const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">' +
+        (isDuress ? '<p><b>' + _h_(_duressLead_(first)) + '</b></p>' : '') +   // __73_ (S216-D2)
         (callLine ? '<p><b>' + _h_(callLine) + '</b></p>' : '') +
         '<p><b>' + _h_(body) + '</b></p>' +
         '<p>Worker: ' + _h_(worker) + ' - ' + _h_(phoneDisp) + '</p>' +
