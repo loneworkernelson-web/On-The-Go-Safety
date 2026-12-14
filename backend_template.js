@@ -126,8 +126,8 @@
  * and Actions for the R40 buttons - proxy_ntfy__2_.php - otherwise they are simply dropped):
  *   - R01: every standard overdue alert (tiers 1-3) goes to ntfy at 'urgent', as decided in session 73. Tier 4,
  *     Critical Timing, PANIC/SOS/DURESS were already 'urgent'.
- *   - R38: phone numbers. _cleanPhone restores the leading 0 that Sheets drops from a number cell (226003534 was
- *     shown as "+22 6003534" and dialled +226...). Visits rows now store the phone numbers as text.
+ *   - R38: phone numbers. _cleanPhone restores the leading 0 that Sheets drops from a number cell (226000000 was
+ *     shown as "+22 6000000" and dialled +226...). Visits rows now store the phone numbers as text.
  *   - R36: overdue alerts say how long overdue the worker is, counted from the due time and worked out at send
  *     time, with the due time in am/pm: ntfy title and first line, email subject and body, SMS. Not on the All Clear.
  *   - R37: standard overdue (tiers 1-4) email steps worded for friends and family as well as managers; tiers 2-3
@@ -2128,8 +2128,8 @@ function updateStaffStatus(p) {
 
 function _cleanPhone(num) {
     if (num === null || num === undefined || num === '') return null;
-    // __46_ (R38): Sheets stores an unformatted phone cell as a NUMBER and drops its leading 0 (0226003534 is read
-    // back as 226003534). The old code then just added '+', giving +226003534 (Burkina Faso). Rules, in order:
+    // __46_ (R38): Sheets stores an unformatted phone cell as a NUMBER and drops its leading 0 (0226000000 is read
+    // back as 226000000). The old code then just added '+', giving +226000000 (Burkina Faso). Rules, in order:
     //   written with + or 00            -> international as written
     //   starts with 0                   -> national: country code replaces the 0
     //   10+ digits starting with the country code digits -> international without its '+'
@@ -2150,7 +2150,7 @@ function _cleanPhone(num) {
 /**
  * Formats a phone number for human-readable display in emails.
  * Applies the same country-code logic as _cleanPhone(), then adds spacing.
- * Examples: "226854709" → "+64 22 685 4709", "0211234567" → "+64 21 123 4567"
+ * Examples: "226000000" → "+64 22 600 0000", "0211234567" → "+64 21 123 4567"
  */
 function _formatPhoneDisplay(num) {
     if (!num) return 'Not provided';
