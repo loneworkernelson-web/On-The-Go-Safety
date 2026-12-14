@@ -6,6 +6,8 @@
        worker build written to config.json as workerBuild and shown on the download step (R08); blank grace period defaults to 15 (R09);
        archive trigger wording monthly (R10); proxy template forwards Click and Actions (R40/D32); Staff blueprint columns match the sheet;
        service worker caches are per install folder (F102-2). Built from index__13_ by patch_fac14.py. -->
+  <!-- index__17_ (S241): greeting box in Step 1 (config.json greeting); sw.js no longer pre-caches Tone.js or the Tailwind CDN; manifest theme_color #f5f6f8; ORS Get Key link; Healthchecks help says period 1 min / grace 10 min; the proxy download is proxy_ntfy__3_ with only the two define values filled in; Sites blueprint has Site GPS and Logo URL (M, N). Built from index__16_ by patch_factory17.py. -->
+  <!-- index__18_ (S242): the ntfy proxy secret is its own random secret (no longer the Master Key) and is never changed silently; a secret equal to the Master Key is kept with a warning and a "Make a separate secret" button (safe-order steps, new file name); a secret made in a fresh browser with a Proxy URL set must be confirmed before the system code is copied; the backend gets the same trimmed secret as the proxy file; a page load no longer changes the greeting. Built from index__17_ by patch_factory18.py. -->
   <!-- index__15_ (S137, F135-1): sw.js gets the worker template's OTG-SW-OUTBOX block (background sending on Android) when the
        Worker App Pack is made; an older worker template gives the same sw.js as index__14_. Built from index__14_ by patch_fac15.py. -->
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏭</text></svg>">
@@ -114,6 +116,12 @@
                   <p class="help-text italic">The short name workers see under the app icon on their phone (Max 12 chars).</p>
               </div>
 
+              <div>
+                  <label for="greeting" class="block text-blue-300 font-extrabold mb-1 text-xs uppercase tracking-widest">Greeting on the worker's home screen</label>
+                  <input type="text" id="greeting" maxlength="40" class="input-field" oninput="saveInput(this)">
+                  <p class="help-text italic">Shown above the worker's name (Max 40 chars). Starts as "Kia ora" for New Zealand and "Hello" for the other countries, and follows the country choice until you type your own. Leave it blank to use the country's greeting.</p>
+              </div>
+
 <div class="p-4 bg-gray-900 rounded-2xl border border-gray-700 shadow-inner">
     <h3 class="text-white font-black mb-4 uppercase text-[10px] tracking-widest border-b border-gray-800 pb-2">🔐 Security Connection Keys</h3>
 
@@ -126,7 +134,7 @@
         <input type="text" id="secretKey"
                class="input-field text-yellow-400 font-mono text-sm py-2"
                placeholder="e.g. kauri-harbour-ember-summit-47-rimu"
-               oninput="updateKeyCounter(); saveInput(this); validateKey(); syncProxySecret();">
+               oninput="updateKeyCounter(); saveInput(this); validateKey(); proxySecretUpdateUI();">
         <button onclick="generateSecureKey('secretKey')" class="btn bg-gray-700 hover:bg-gray-600 text-white py-2">🔄</button>
     </div>
     <p class="help-text italic">Used by administrators to access the spreadsheet. <strong>Do not share.</strong></p>
@@ -383,7 +391,7 @@
                 </div>
             </div>
             <div><div class="flex justify-between items-end mb-1"><label for="geminiKey" class="text-[11px] font-black text-indigo-300 uppercase tracking-widest">Gemini AI Key (Grammar)</label><a href="https://aistudio.google.com/app/apikey" target="_blank" class="link">Get Key</a></div><input type="text" id="geminiKey" class="input-field py-2 text-xs font-mono font-bold" placeholder="Optional" oninput="saveInput(this)"><p class="help-text italic leading-tight">Used to automatically professionalise worker reports and fix spelling.</p></div>
-            <div><div class="flex justify-between items-end mb-1"><label for="orsKey" class="text-[11px] font-black text-indigo-300 uppercase tracking-widest">ORS Key (Mileage Tracking)</label><a href="https://openrouteservice.org/dev/#/signup" target="_blank" class="link">Get Key</a></div><input type="text" id="orsKey" class="input-field py-2 text-xs font-mono font-bold" placeholder="Optional" oninput="saveInput(this)"><p class="help-text italic leading-tight">Required for road-accurate mileage tracking. This key is hidden from workers.</p></div>
+            <div><div class="flex justify-between items-end mb-1"><label for="orsKey" class="text-[11px] font-black text-indigo-300 uppercase tracking-widest">ORS Key (Mileage Tracking)</label><a href="https://account.heigit.org/" target="_blank" class="link">Get Key</a></div><input type="text" id="orsKey" class="input-field py-2 text-xs font-mono font-bold" placeholder="Optional" oninput="saveInput(this)"><p class="help-text italic leading-tight">Required for road-accurate mileage tracking. This key is hidden from workers.</p></div>
             <div><div class="flex justify-between items-end mb-1"><label for="w3wKey" class="text-[11px] font-black text-indigo-300 uppercase tracking-widest">what3words Key (Location Codes)</label><a href="https://accounts.what3words.com/select-plan" target="_blank" class="link">Get Key</a></div><input type="text" id="w3wKey" class="input-field py-2 text-xs font-mono font-bold" placeholder="Optional" oninput="saveInput(this)"><p class="help-text italic leading-tight">Adds a memorable 3-word location code (e.g. ///filled.count.soap) to emergency email alerts, the monitor dashboard, and the worker's panic screen — useful for relaying precise location to emergency services. <strong class="text-emerald-400">Free for registered charities and NGOs</strong> — select the Free plan, then <a href="https://what3words.com/contact-us" target="_blank" class="link">contact what3words</a> to request a charity upgrade. Paid plans required for commercial use.</p></div>
             <div><div class="flex justify-between items-end mb-1"><label for="cartoKey" class="text-[11px] font-black text-indigo-300 uppercase tracking-widest">CARTO Map Key (Monitor map)</label><a href="https://carto.com/basemaps/apikey/" target="_blank" class="link">Get Key</a></div><input type="text" id="cartoKey" class="input-field py-2 text-xs font-mono font-bold" placeholder="Optional" autocomplete="off" oninput="saveInput(this)"><p class="help-text italic leading-tight">Gives the Monitor map the clearer CARTO "Voyager" background. <strong class="text-emerald-400">Free</strong> for non-commercial use, including non-profits (CARTO states 5 million map tiles a month - far more than a Monitor uses). Click <em>Get Key</em>, fill in the short form, and CARTO emails the key straight back (no CARTO account needed). <strong>Leave the website restriction blank:</strong> the Monitor runs as a saved file, which a restriction can block. Keep the key to your own organisation - CARTO asks that it is not shared. <strong>Leave this blank</strong> and the Monitor uses OpenStreetMap's own map (fine for a few supervisors; OpenStreetMap's tile policy does not allow heavy use). If CARTO ever refuses the key the Monitor switches to OpenStreetMap by itself. The key is written into the downloaded Monitor file, so treat that file like a password.</p></div>
             <div><div class="flex justify-between items-end mb-1"><label for="folderId" class="text-[11px] font-black text-indigo-300 uppercase tracking-widest">Photo Folder ID</label><a onclick="document.getElementById('driveHelpModal').style.display='flex'" class="link">Where is this?</a></div><input type="text" id="folderId" class="input-field py-2 text-xs font-mono font-bold" placeholder="Optional" oninput="saveInput(this)"><p class="help-text italic leading-tight">Organises all report photos into a dedicated Drive folder for your organisation.</p></div>
@@ -398,7 +406,7 @@
                     <a href="https://healthchecks.io" target="_blank" class="link">Free signup →</a>
                 </div>
                 <input type="url" id="healthcheckUrl" class="input-field py-2 text-xs font-mono font-bold" placeholder="https://hc-ping.com/your-uuid-here (optional)" oninput="saveInput(this)">
-                <p class="help-text italic leading-tight">Dead-man's switch: the backend pings this URL after every successful escalation-engine run (~every 1 min). If it goes silent, Healthchecks.io emails you within ~8 minutes — catching silent GAS trigger failures before any worker reaches overdue status. Free tier supports up to 20 checks. Create one check, set period to 5 min and grace to 3 min, paste the ping URL here.</p>
+                <p class="help-text italic leading-tight">Dead-man's switch: the backend pings this URL after every successful escalation-engine run (~every 1 min). If it goes silent, Healthchecks.io emails you within about 11 minutes — catching silent GAS trigger failures before any worker reaches overdue status. Free tier supports up to 20 checks. Create one check, set period to 1 minute and grace to 10 minutes, paste the ping URL here.</p>
             </div>
             <div class="pt-4 border-t border-gray-700">
                 <div class="flex justify-between items-end mb-1">
@@ -413,16 +421,44 @@
                     <label for="ntfyProxyUrl" class="text-[11px] font-black text-teal-300 uppercase tracking-widest">ntfy Proxy URL <span class="text-gray-500 font-normal normal-case tracking-normal">(optional)</span></label>
                     <a href="#" onclick="return false;" class="link text-gray-500 cursor-default">Advanced</a>
                 </div>
-                <input type="url" id="ntfyProxyUrl" class="input-field py-2 text-xs font-mono font-bold" placeholder="https://yoursite.com/proxy_ntfy.php (leave blank if not needed)" oninput="saveInput(this)">
+                <input type="url" id="ntfyProxyUrl" class="input-field py-2 text-xs font-mono font-bold" placeholder="https://yoursite.com/proxy_ntfy.php (leave blank if not needed)" oninput="saveInput(this); proxySecretUpdateUI();">
                 <p class="help-text italic leading-tight">If overdue-alert ntfy pushes are not arriving, Google's shared trigger-path IPs may be blocked by ntfy.sh. Upload <code>proxy_ntfy.php</code> to your cPanel hosting and paste its URL here — the backend routes trigger-path notifications through your proxy's clean IP instead. Not required if you self-host ntfy or use an ntfy.sh paid plan. See the IT Advisor Overview for details.</p>
             </div>
             <div class="pt-4 border-t border-gray-700">
                 <label for="ntfyProxySecret" class="text-[11px] font-black text-teal-300 uppercase tracking-widest block mb-1">ntfy Proxy Secret <span class="text-gray-500 font-normal normal-case tracking-normal">(optional)</span></label>
-                <input type="password" id="ntfyProxySecret" class="input-field py-2 text-xs font-mono font-bold" placeholder="Must match PROXY_SECRET in proxy_ntfy.php" oninput="this.dataset.auto='false'; saveInput(this);">
-                <p class="help-text italic leading-tight">Prevents your proxy endpoint being used by third parties. <strong class="text-teal-300">Defaults to your Master Key</strong> — change only if you need a separate secret.</p>
+                <input type="password" id="ntfyProxySecret" class="input-field py-2 text-xs font-mono font-bold" placeholder="Must match PROXY_SECRET in proxy_ntfy.php" oninput="proxySecretTyped(this);">
+                <p class="help-text italic leading-tight">Stops anyone else using your proxy. It is shared only by your backend (Code.gs) and your proxy file, and the two must always hold the same secret. <strong class="text-teal-300">This page makes a new random one for a new set-up.</strong> It is separate from the Secret Key (Master Key) above and never changes unless you change it. Rebuilding an installation that already has a proxy file on its web host? Paste the PROXY_SECRET value from that file here (it is also NTFY_PROXY_SECRET in your current Code.gs).</p>
+                <div id="proxySecretSame" style="display:none" class="mt-2 p-3 rounded-xl border border-amber-500 bg-amber-950 text-amber-200 text-xs leading-snug">
+                    <p class="font-black mb-1">⚠ This proxy secret is the same as your Secret Key (Master Key).</p>
+                    <p class="mb-2">The Master Key controls your backend, and this secret is also stored in the proxy file on your web host. It has been kept as it is, so alarm pushes keep working. To change it, use the button: the backend and the proxy file must change together, in the order shown.</p>
+                    <button type="button" onclick="proxySecretMakeSeparate()" class="btn bg-amber-700 hover:bg-amber-600 text-white text-xs font-black py-2 px-3">Make a separate secret</button>
+                </div>
+                <div id="proxySecretChoose" style="display:none" class="mt-2 p-3 rounded-xl border border-amber-500 bg-amber-950 text-amber-200 text-xs leading-snug">
+                    <p class="font-black mb-1">⚠ Choose before you copy the system code.</p>
+                    <p class="mb-2">This page made a new proxy secret in this browser, and a Proxy URL is set. If the proxy file at that address is from an earlier set-up, it holds a different secret and alarm pushes through it would fail.</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="proxySecretPaste()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">I'll paste the secret from my current proxy file</button>
+                        <button type="button" onclick="proxySecretUseMaster()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">My current proxy file uses my Master Key</button>
+                        <button type="button" onclick="proxySecretNewProxy()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">New proxy: I will upload the new file</button>
+                    </div>
+                </div>
+                <div id="proxySecretSteps" style="display:none" class="mt-2 p-3 rounded-xl border border-teal-500 bg-gray-950 text-teal-100 text-xs leading-snug">
+                    <p class="font-black mb-1">Changing the proxy secret: do these in order. Alarm pushes keep working throughout.</p>
+                    <ol class="list-decimal ml-5 space-y-1 mb-2">
+                        <li>Click "Download Configured proxy_ntfy.php" below. It saves under a new name (proxy_ntfy_2.php, or proxy_ntfy.php if your current file is proxy_ntfy_2.php), and the Proxy URL box changes to match.</li>
+                        <li>Upload that file to the same folder on your web host as your current proxy file. Do not replace or delete the current file yet.</li>
+                        <li>Open the new Proxy URL in a browser. It should say "Forbidden".</li>
+                        <li>Go to Step 3, click "Copy System Code", paste it over all the code in the Apps Script editor and click Save.</li>
+                        <li>In Apps Script: Deploy, Manage deployments, the pencil (Edit), Version: New version, Deploy.</li>
+                        <li>In the spreadsheet: OTG Admin, Run System Diagnostics. "ntfy Push" must show PASS via proxy.</li>
+                        <li>Send a test alert from a worker's phone (Settings) and check the push arrives.</li>
+                        <li>Only now delete the old proxy file from your web host.</li>
+                    </ol>
+                    <button type="button" onclick="proxySecretStepsDone()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">Done - hide these steps</button>
+                </div>
             </div>
             <div class="pt-4 border-t border-gray-700">
-                <p class="help-text italic leading-tight mb-2">Download a ready-to-upload <code>proxy_ntfy.php</code> with your proxy secret and ntfy server already embedded — no manual editing required. Enter the downloaded file's public URL in the Proxy URL field above after uploading it to your hosting.</p>
+                <p class="help-text italic leading-tight mb-2">Download a ready-to-upload <code>proxy_ntfy.php</code> with your proxy secret and ntfy server already embedded — no manual editing required. Enter the downloaded file's public URL in the Proxy URL field above after uploading it to your hosting. The file must hold the same secret as your backend: if you change the secret, follow the steps shown above, in order.</p>
                 <button onclick="downloadProxyPhp()" class="btn bg-teal-800 hover:bg-teal-700 text-white text-xs font-black uppercase tracking-widest py-2 px-4">⬇ Download Configured proxy_ntfy.php</button>
             </div>
         </div>
@@ -786,9 +822,7 @@ const CRITICAL_ASSETS = [
     './index.html',
     './config.json',
     './manifest.json',
-    './icon.png',
-    'https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js',
-    'https://cdn.tailwindcss.com'
+    './icon.png'
 ];
 
 // ─── 1. INSTALL ──────────────────────────────────────────────────────────────
@@ -930,7 +964,7 @@ self.addEventListener('message', event => {
         // Columns match the live Staff sheet: D = Group Membership, E = DeviceId (written at registration), H / I = contact ntfy topics (written by the backend);
         // J "Worker Alert Topic" is created by the backend on request. (index__13_ had a "Token" column D, which shifted every column after it.)
         Staff: `Name\tRole\tStatus\tGroup Membership\tDeviceId\tLastVehCheck\tWOFExpiry\tEmgNtfy\tEscNtfy`,
-        Sites: `Assigned To\tTemplate Name\tCompany Name\tSite Name\tAddress\tContact Name\tContact Phone\tContact Email\tSite Notes\tEmergency Procedures\tRisk Level\tPre-Visit Form`,
+        Sites: `Assigned To\tTemplate Name\tCompany Name\tSite Name\tAddress\tContact Name\tContact Phone\tContact Email\tSite Notes\tEmergency Procedures\tRisk Level\tPre-Visit Form\tSite GPS\tLogo URL`,
                 // Type (col A): FORM or REPORT — admin readability only. Originally intended to distinguish
         // standalone forms (FORM) from visit-conclusion reports (REPORT), but both types now appear
         // in the Forms Library so retrospective submissions are always possible. The app does not
@@ -945,6 +979,17 @@ self.addEventListener('message', event => {
         "+1":  { term: "Inspection", locale: "en-US", tz: "America/New_York",    mapLat:  40.7,  mapLng:  -74.0 }
     };
     let selectedConfig = REGION_DATA["+64"];
+    // S241: the greeting box (config.json "greeting"). +64 starts as "Kia ora", every other country as "Hello".
+    const GREETING_DEFAULTS = { "+64": "Kia ora" }, GREETING_FALLBACK = "Hello";
+    function _greetingDefault(prefix) { return GREETING_DEFAULTS[prefix] || GREETING_FALLBACK; }
+    // The box follows the country only while it is empty or still holds a default; typed text is never overwritten.
+    // S242: on a page load (onLoad) only an empty box is filled; a real country change still swaps a default word.
+    function _syncGreetingDefault(prefix, onLoad) {
+        const el = document.getElementById('greeting'); if (!el) return;
+        const v = el.value.trim();
+        if (onLoad) { if (v === '') el.value = _greetingDefault(prefix); return; }
+        if (v === '' || v === GREETING_FALLBACK || Object.values(GREETING_DEFAULTS).includes(v)) { el.value = _greetingDefault(prefix); saveInput(el); }   // S242: saved, so a reload shows the same word
+    }
 
     // Computed once at load time so every build from this session shares the same stamp.
     // Used by generateScript() for consistent version labelling in Code.gs.
@@ -962,8 +1007,8 @@ self.addEventListener('message', event => {
         updateMockupUI();
         if(!document.getElementById('secretKey').value) generateSecureKey('secretKey');
         if(!document.getElementById('workerKey').value) generateSecureKey('workerKey');
-        syncProxySecret();
-        updateRegionInfo();
+        proxySecretInit();          // S242: a saved proxy secret is kept; none saved -> a new random one
+        updateRegionInfo(true);     // S242: page load - a saved or typed greeting is never changed
         setupDragDrop();
         for (const [k, f] of Object.entries(FILES)) {
         try {
@@ -986,7 +1031,7 @@ self.addEventListener('message', event => {
     function updateCharCount(el) { document.getElementById('charCount').innerText = `${el.value.length}/${el.maxLength}`; }
 
     // S103 helpers ------------------------------------------------------------------------------------------
-    const FACTORY_BUILD = 'index__15_';
+    const FACTORY_BUILD = 'index__18_';
     // index__15_ (F135-1): the worker template's OTG-SW-OUTBOX block goes into sw.js, copied exactly. Function replacers are used,
     // so '$' signs in the block are never read as replacement patterns. Missing, or a marker found twice: no block, and sw.js works
     // exactly as index__14_'s did (only the comment line differs).
@@ -1238,11 +1283,8 @@ function applyPreset(p, a, el) {
     function copyData(k) { navigator.clipboard.writeText(BLUEPRINTS[k]); alert(k + " Blueprint Copied!"); }
     function openMagicLink() { window.open(MASTER_SHEET_URL, '_blank'); }
     function toggleCheck(el) { el.classList.toggle('checked'); el.querySelector('input').checked = el.classList.contains('checked'); }
-    function loadPersistedData() { ['orgName', 'secretKey', 'workerKey', 'webAppUrl', 'geminiKey', 'orsKey', 'w3wKey', 'textbeltKey', 'twilioSid', 'twilioToken', 'twilioFrom', 'burstKey', 'burstSecret', 'burstFrom', 'smsProvider', 'folderId', 'healthEmail', 'healthcheckUrl', 'ntfyServer', 'ntfyProxyUrl', 'ntfyProxySecret', 'escalationMins', 'countrySelect', 'appName', 'cartoKey'].forEach(id => { const v = localStorage.getItem('otg_' + id); if(v) { const el = document.getElementById(id); if(el) el.value = v; } }); ['chkRedaction', 'chkVehicle', 'chkTravelReport', 'chkMileage'].forEach(id => { const v = localStorage.getItem('otg_' + id); if(v !== null) document.getElementById(id).checked = (v === 'true'); }); updateSmsProviderUI();
-        // Establish proxy secret sync state: if proxy secret is empty or matches the master key, mark as auto-synced.
-        const _psEl = document.getElementById('ntfyProxySecret');
-        const _skEl = document.getElementById('secretKey');
-        if (_psEl && _skEl) { _psEl.dataset.auto = (!_psEl.value || _psEl.value === _skEl.value) ? 'true' : 'false'; }
+    function loadPersistedData() { ['orgName', 'secretKey', 'workerKey', 'webAppUrl', 'geminiKey', 'orsKey', 'w3wKey', 'textbeltKey', 'twilioSid', 'twilioToken', 'twilioFrom', 'burstKey', 'burstSecret', 'burstFrom', 'smsProvider', 'folderId', 'healthEmail', 'healthcheckUrl', 'ntfyServer', 'ntfyProxyUrl', 'ntfyProxySecret', 'escalationMins', 'countrySelect', 'appName', 'cartoKey', 'greeting'].forEach(id => { const v = localStorage.getItem('otg_' + id); if(v) { const el = document.getElementById(id); if(el) el.value = v; } }); ['chkRedaction', 'chkVehicle', 'chkTravelReport', 'chkMileage'].forEach(id => { const v = localStorage.getItem('otg_' + id); if(v !== null) document.getElementById(id).checked = (v === 'true'); }); updateSmsProviderUI();
+        // S242: no proxy secret sync state any more - proxySecretInit() (window.onload) keeps a saved secret as it is.
     }
     function updateSmsProviderUI() {
         const val = document.getElementById('smsProvider').value;
@@ -1251,7 +1293,7 @@ function applyPreset(p, a, el) {
         document.getElementById('smsFieldsBurst').classList.toggle('hidden',   val !== 'kudosity_nz' && val !== 'kudosity_au');
         document.getElementById('smsFieldsTextbelt').classList.toggle('hidden', val !== 'textbelt');
     }
-    function updateRegionInfo() { const sel = document.getElementById('countrySelect').value; selectedConfig = REGION_DATA[sel] || REGION_DATA["+64"]; document.getElementById('detectedTz').textContent = selectedConfig.tz; document.getElementById('vehTermDisplay').textContent = selectedConfig.term; document.getElementById('voiceLocaleDisplay').textContent = selectedConfig.locale; document.getElementById('phoneFmtDisplay').textContent = sel; document.getElementById('timezoneVal').value = selectedConfig.tz; }
+    function updateRegionInfo(onLoad) { const sel = document.getElementById('countrySelect').value; selectedConfig = REGION_DATA[sel] || REGION_DATA["+64"]; document.getElementById('detectedTz').textContent = selectedConfig.tz; document.getElementById('vehTermDisplay').textContent = selectedConfig.term; document.getElementById('voiceLocaleDisplay').textContent = selectedConfig.locale; document.getElementById('phoneFmtDisplay').textContent = sel; document.getElementById('timezoneVal').value = selectedConfig.tz; _syncGreetingDefault(sel, onLoad === true); }
     function closeModal(id) { document.getElementById(id).style.display = 'none'; document.getElementById('mainContent').classList.remove('blur-sm'); }
     function toggleEnterBtn() {
     const btn = document.getElementById('btnEnter');
@@ -1267,7 +1309,7 @@ function applyPreset(p, a, el) {
     function setupDragDrop() { const dz = document.getElementById('dropZone'); dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('border-blue-500'); }); dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('border-blue-500'); if (e.dataTransfer.files.length) handleLogo({files:e.dataTransfer.files}); }); }
     function gotoStep(n) { document.querySelectorAll('.step-section').forEach(e=>e.classList.remove('active')); document.getElementById('step'+n).classList.add('active'); for(let i=1; i<=5; i++) { document.getElementById('tab'+i).classList.toggle('active', i===n); document.getElementById('tab'+i).setAttribute('aria-selected', i===n ? 'true' : 'false'); } if(n===3) generateScript(); }
     function toggleVehicle() { document.getElementById('vehOptions').classList.toggle('hidden', !document.getElementById('chkVehicle').checked); }
-    function copyScript() { generateScript(); navigator.clipboard.writeText(document.getElementById('codeDisplay').textContent); alert("Copied!"); }
+    function copyScript() { if (!proxySecretReadyForCode()) return; generateScript(); navigator.clipboard.writeText(document.getElementById('codeDisplay').textContent); alert("Copied!"); }
 
     function generateScript() {
         if(!TEMPLATES.backend) return;
@@ -1292,7 +1334,7 @@ function applyPreset(p, a, el) {
             .replace(/%%HEALTHCHECK_URL%%/g, document.getElementById('healthcheckUrl').value)
             .replace(/%%NTFY_SERVER%%/g, document.getElementById('ntfyServer').value || 'https://ntfy.sh')
             .replace(/%%NTFY_PROXY_URL%%/g,    document.getElementById('ntfyProxyUrl').value    || '')
-            .replace(/%%NTFY_PROXY_SECRET%%/g, document.getElementById('ntfyProxySecret').value || '')
+            .replace(/%%NTFY_PROXY_SECRET%%/g, () => _jsStrBody(document.getElementById('ntfyProxySecret').value.trim()))   // S242: same value as the proxy file
             .replace(/%%BACKEND_VERSION%%/g, 'v82 · ' + buildTimestamp);
         buildAppsScriptJson();
     }
@@ -1460,6 +1502,7 @@ function testConnection() {
             "backendUrl": url,
             "orgName": org,
             "appName": appShort,
+            "greeting": ((document.getElementById('greeting')?.value || '').trim() || _greetingDefault(document.getElementById('countrySelect')?.value || '+64')).slice(0, 40),   // S241
             "workerKey": workerKey,
             "ntfyServer": ntfyServer,
             "w3wApiKey": document.getElementById('w3wKey').value.trim() || '',
@@ -1509,7 +1552,7 @@ function testConnection() {
             "scope":            "./",
             "display":          "standalone",
             "orientation":      "portrait",
-            "theme_color":      primary,
+            "theme_color":      "#f5f6f8",   // S241: the worker's light screen colour (the colour block above still uses primary for background_color)
             "background_color": surface,
             "icons": [
                 { "src": "./icon.png", "sizes": "192x192", "type": "image/png" },
@@ -1941,22 +1984,78 @@ function generateSecureKey(id) {
         input.value = [pick(), pick(), pick(), pick(), num, pick()].join('-');
     }
     saveInput(input);
-    if (id === 'secretKey') { validateKey(); syncProxySecret(); }
+    if (id === 'secretKey') { validateKey(); proxySecretUpdateUI(); }   // S242: the proxy secret is not touched
 }
 
 /**
- * PROXY SECRET SYNC: Keeps ntfyProxySecret in step with the master key unless
- * the user has manually set a different value (tracked via data-auto attribute).
+ * S242 PROXY SECRET: its own random secret, never the Master Key, and never changed silently.
+ * otg_proxySecretFrom records where the box's value came from:
+ *   made    - made by this page in this browser (nothing was saved); no proxy file downloaded for it while a Proxy URL was set
+ *   rotate  - made by "Make a separate secret"; the new proxy file is not downloaded yet
+ *   rotated - made by that button and downloaded; the safe-order steps stay on screen until "Done"
+ *   ok      - made here and downloaded with no Proxy URL set, or the person chose "New proxy"
+ *   typed   - typed or pasted by the person (for a rebuild: copied from the proxy file already on the web host)
+ *   (none)  - saved by an older Factory: kept as it is
  */
-function syncProxySecret() {
-    const skEl = document.getElementById('secretKey');
-    const psEl = document.getElementById('ntfyProxySecret');
-    if (!skEl || !psEl) return;
-    if (psEl.dataset.auto !== 'false') {
-        psEl.value = skEl.value;
-        psEl.dataset.auto = 'true';
-        saveInput(psEl);
-    }
+function _newProxySecret() {   // 32 random bytes, base64url: 43 characters of A-Z a-z 0-9 - _
+    const b = crypto.getRandomValues(new Uint8Array(32));
+    return btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function _jsStrBody(s) { return JSON.stringify(String(s)).slice(1, -1); }   // for a value inside "..." in Code.gs
+function _psFrom() { return localStorage.getItem('otg_proxySecretFrom') || ''; }
+function _psSetFrom(v) { localStorage.setItem('otg_proxySecretFrom', v); }
+function _psSet(v, from) {
+    const ps = document.getElementById('ntfyProxySecret'); if (!ps) return;
+    ps.value = v; saveInput(ps); _psSetFrom(from); proxySecretUpdateUI();
+}
+function _psShow(id, on) { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; }
+function proxySecretInit() {
+    const ps = document.getElementById('ntfyProxySecret'); if (!ps) return;
+    if (!ps.value) _psSet(_newProxySecret(), 'made');   // a rebuild in a fresh browser is caught by the choice panel
+    else proxySecretUpdateUI();                          // a saved secret is never changed here
+}
+function proxySecretTyped(el) { saveInput(el); _psSetFrom('typed'); proxySecretUpdateUI(); }
+function proxySecretUpdateUI() {
+    const ps = document.getElementById('ntfyProxySecret'), sk = document.getElementById('secretKey'), url = document.getElementById('ntfyProxyUrl');
+    if (!ps || !sk || !url) return;
+    const v = ps.value.trim(), from = _psFrom();
+    _psShow('proxySecretSame', !!v && v === sk.value.trim());
+    _psShow('proxySecretChoose', from === 'made' && !!url.value.trim());
+    _psShow('proxySecretSteps', from === 'rotate' || from === 'rotated');
+}
+function proxySecretPaste() { const ps = document.getElementById('ntfyProxySecret'); if (ps) { ps.focus(); ps.select(); } }
+function proxySecretUseMaster() {
+    const sk = document.getElementById('secretKey').value.trim();
+    if (!sk) { alert('The Secret Key (Master Key) box is empty.'); return; }
+    _psSet(sk, 'typed');
+}
+function proxySecretNewProxy() {
+    if (!confirm('Use the new secret this page made?\n\nPushes go through the proxy only once the proxy_ntfy.php downloaded from this page is on your web host. If a proxy file from an earlier set-up is already there, its secret will not match and every alarm push through it will fail.\n\nOK: I will upload the new proxy file.  Cancel: go back.')) return;
+    _psSetFrom('ok'); proxySecretUpdateUI();
+}
+function proxySecretMakeSeparate() {
+    if (!confirm('Make a new, separate proxy secret?\n\nThe backend (Code.gs) and the proxy file on your web host must then change together, or alarm pushes through the proxy will fail. Follow the steps that appear, in order.')) return;
+    _psSet(_newProxySecret(), 'rotate');
+    const st = document.getElementById('proxySecretSteps'); if (st && st.scrollIntoView) st.scrollIntoView({ block: 'center' });
+}
+function proxySecretStepsDone() {
+    if (_psFrom() === 'rotate') { alert('Download the new proxy file first (step 1).'); return; }
+    _psSetFrom('ok'); proxySecretUpdateUI();
+}
+/** Before the system code leaves the page: never hand out a backend whose proxy secret may not match its proxy file. */
+function proxySecretReadyForCode() {
+    const url = document.getElementById('ntfyProxyUrl').value.trim();
+    if (!url) return true;   // no proxy, nothing to mismatch
+    const v = document.getElementById('ntfyProxySecret').value.trim(), from = _psFrom();
+    let msg = '';
+    if (!v) msg = 'The ntfy Proxy URL is set but the ntfy Proxy Secret is empty. Enter the secret from your proxy file (Step 1) before you copy the system code.';
+    else if (from === 'made') msg = 'Choose first (Step 1, under ntfy Proxy Secret). This secret was made in this browser and a Proxy URL is set: if the proxy file at that address is from an earlier set-up, its secret will not match and alarm pushes through it will fail.';
+    else if (from === 'rotate') msg = 'Download the new proxy file first (Step 1, the steps under ntfy Proxy Secret). Copying the system code now would give the backend a secret that no proxy file holds yet.';
+    if (!msg) return true;
+    alert(msg);
+    gotoStep(1);
+    const ps = document.getElementById('ntfyProxySecret'); if (ps && ps.scrollIntoView) ps.scrollIntoView({ block: 'center' });
+    return false;
 }
 
 /**
@@ -1967,39 +2066,118 @@ function syncProxySecret() {
 function downloadProxyPhp() {
     const secret    = document.getElementById('ntfyProxySecret').value.trim();
     const ntfySrv   = (document.getElementById('ntfyServer').value.trim()) || 'https://ntfy.sh';
-    if (!secret) { alert('Enter a Proxy Secret (or generate your Master Key) before downloading.'); return; }
-    const template = `<?php
+    if (!secret) { alert('Enter a Proxy Secret before downloading.'); return; }
+    // S241: this is proxy_ntfy__3_.php exactly (String.raw keeps its backslashes); only the two define values are filled in, and ' and \ in them are escaped.
+    const _phpq = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const _phpVals = { PROXY_SECRET: _phpq(secret), NTFY_SERVER: _phpq(ntfySrv) };
+    const template = String.raw`<?php
 /**
- * OTG AppSuite — ntfy Proxy (pre-configured by Factory App)
+ * OTG AppSuite — ntfy Proxy  (proxy_ntfy__3_, for backend __60_ or later; works with older backends too)
  * ============================================================
  * Upload this file to your cPanel hosting (public_html or any
- * subdirectory with a public HTTPS URL), then enter its URL in
- * the ntfy Proxy URL field in the OTG Factory App and redeploy
- * your backend.
+ * subdirectory with a public HTTPS URL), named proxy_ntfy.php.
  *
- * VERIFY — visit the file URL in a browser. You should receive
- * a 403 Forbidden response. This is correct — the secret header
- * is absent. Then run OTG Admin → Run System Diagnostics and
- * check the GAS log for "ntfy push sent to topic: X (via proxy)".
+ * UPDATING FROM AN EARLIER proxy_ntfy.php
+ *   Copy the two define(...) lines (PROXY_SECRET and NTFY_SERVER)
+ *   from your current file into this one, then upload it over the
+ *   old file. Nothing else changes - the backend and the phones
+ *   keep working throughout.
  *
- * No manual editing required — secret and ntfy server are already
- * configured below.
+ * SETUP — three steps (new installation):
+ *   1. Set PROXY_SECRET below to any long random string
+ *      (32+ characters recommended — treat it like a password).
+ *   2. Upload this file to your hosting.
+ *   3. In the OTG Factory App (Step 1), enter:
+ *        ntfy Proxy URL    → https://yoursite.com/proxy_ntfy.php
+ *        ntfy Proxy Secret → the same string you set below
+ *      Then regenerate and redeploy the backend.
+ *
+ * VERIFY — visit the proxy URL in a browser. You should receive
+ *   "403 Forbidden". This is correct — the secret header is absent.
+ *   Run OTG Admin → Run System Diagnostics and check the GAS log
+ *   for "ntfy push sent to topic: X (via proxy)".
+ *
+ * HOW IT WORKS
+ *   1. Pushes: GAS posts ntfy notifications to this script, passing
+ *      the topic name as the last path segment and the shared secret
+ *      in the X-Proxy-Secret header. This script verifies the secret,
+ *      then forwards the request to ntfy.sh (or your self-hosted
+ *      server) from this hosting account's own IP — bypassing
+ *      ntfy.sh's block on Google's shared trigger-path IP pool.
+ *   2. 3-word locations (new in __3_, backend __60_): just before an
+ *      alarm push, the backend asks this script for the what3words
+ *      3-word address of the worker's GPS fix (?w3w=lat,lng). This
+ *      script asks what3words and GIVES UP AFTER 3 SECONDS, so an
+ *      alarm push is never held up longer than that. Google's own
+ *      scripts cannot set a time limit on a web request - this is
+ *      why the limit lives here. Only api.what3words.com is ever
+ *      called; the coordinates and the key are checked first.
+ *
+ * SELF-HOSTED NTFY
+ *   If you run your own ntfy server, change NTFY_SERVER below to
+ *   your server's URL (e.g. https://ntfy.yourorg.example.com).
+ *
+ * SECURITY NOTES
+ *   - This script does not log or store notification content,
+ *     coordinates or keys.
+ *   - Only the ntfy-specific headers (Title, Priority, Tags, Click,
+ *     Actions) and the message body are forwarded.
+ *   - Only a caller holding the PROXY_SECRET can send a push or ask
+ *     for a 3-word address. The secret is never returned.
  * ============================================================
  */
 
-define('PROXY_SECRET', '${secret}');
-define('NTFY_SERVER',  '${ntfySrv}');
+define('PROXY_SECRET', '@@PROXY_SECRET@@');  // ← Change this (or copy the line from your current file)
+define('NTFY_SERVER',  '@@NTFY_SERVER@@');             // ← Change if self-hosting ntfy
 
 // ============================================================
 // — No changes needed below this line —
 // ============================================================
+if (!defined('W3W_API'))        define('W3W_API', 'https://api.what3words.com/v3/convert-to-3wa');
+if (!defined('W3W_TIMEOUT_MS')) define('W3W_TIMEOUT_MS', 3000);   // Russell, 5 Nov 2026: wait at most 3 seconds
 
+// Validate shared secret
 $secret = $_SERVER['HTTP_X_PROXY_SECRET'] ?? '';
-if ($secret !== PROXY_SECRET) {
+if ($secret !== PROXY_SECRET || PROXY_SECRET === 'REPLACE_WITH_YOUR_SECRET') {
     http_response_code(403);
     exit('Forbidden');
 }
 
+// __3_: what3words lookup for the backend, capped at W3W_TIMEOUT_MS. Always answers JSON {words, error, ms}.
+if (isset($_GET['w3w'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    $coords = (string)$_GET['w3w'];
+    $key    = (string)($_SERVER['HTTP_X_W3W_KEY'] ?? '');
+    if (!preg_match('/^-?\d{1,2}(\.\d{1,8})?,-?\d{1,3}(\.\d{1,8})?$/', $coords) || !preg_match('/^[A-Za-z0-9]{8,64}$/', $key)) {
+        http_response_code(400);
+        echo json_encode(['words' => null, 'error' => 'bad request', 'ms' => 0]);
+        exit;
+    }
+    $t0 = microtime(true);
+    $ch = curl_init(W3W_API . '?coordinates=' . rawurlencode($coords) . '&key=' . rawurlencode($key));
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER    => true,
+        CURLOPT_NOSIGNAL          => true,              // needed for millisecond time limits on some hosts
+        CURLOPT_CONNECTTIMEOUT_MS => min(2000, W3W_TIMEOUT_MS),
+        CURLOPT_TIMEOUT_MS        => W3W_TIMEOUT_MS,
+        CURLOPT_FOLLOWLOCATION    => false,
+    ]);
+    $resp  = curl_exec($ch);
+    $code  = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $errno = curl_errno($ch);
+    curl_close($ch);
+    $ms = (int)round((microtime(true) - $t0) * 1000);
+    if ($errno) {
+        echo json_encode(['words' => null, 'error' => ($errno === 28 ? 'timeout' : 'curl ' . $errno), 'ms' => $ms]);
+        exit;
+    }
+    $j = json_decode((string)$resp, true);
+    $w = (is_array($j) && isset($j['words']) && is_string($j['words'])) ? $j['words'] : null;
+    echo json_encode(['words' => $w, 'error' => ($w ? null : 'what3words HTTP ' . $code), 'ms' => $ms]);
+    exit;
+}
+
+// Extract the topic name from the last path segment of the request URI
 $path  = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
 $topic = basename($path);
 
@@ -2008,10 +2186,12 @@ if ($topic === '' || $topic === 'proxy_ntfy.php') {
     exit('Bad Request: no topic');
 }
 
+// Read the message body from GAS
 $body = file_get_contents('php://input');
 
+// Forward ntfy-specific headers present in the GAS request
+// (Click and Actions added for tap-to-call; older callers that do not send them are unaffected)
 $headers = ['Content-Type: text/plain; charset=utf-8'];
-// Click and Actions carry the tap-to-call and map buttons on alerts (index__14_, D32); callers that do not send them are unaffected
 foreach (['Title', 'Priority', 'Tags', 'Click', 'Actions'] as $h) {
     $key = 'HTTP_' . strtoupper(str_replace('-', '_', $h));
     if (!empty($_SERVER[$key])) {
@@ -2019,6 +2199,7 @@ foreach (['Title', 'Priority', 'Tags', 'Click', 'Actions'] as $h) {
     }
 }
 
+// POST to ntfy
 $ch = curl_init(NTFY_SERVER . '/' . $topic);
 curl_setopt_array($ch, [
     CURLOPT_POST           => true,
@@ -2037,15 +2218,31 @@ if ($err) {
     exit('Proxy error: ' . $err);
 }
 
+// Return ntfy's response code and body to GAS so _sendNtfy() can log accurately
 http_response_code($code);
 echo $response;
-`;
+`.replace(/@@(PROXY_SECRET|NTFY_SERVER)@@/g, (m, k) => _phpVals[k]);
     const blob = new Blob([template], { type: 'application/octet-stream' });
     const a    = document.createElement('a');
     a.href     = URL.createObjectURL(blob);
-    a.download = 'proxy_ntfy.php';
+    // S242: the file name is the one in the Proxy URL (proxy_ntfy.php if none). After "Make a separate secret" it is the
+    // other name, so the new file sits beside the old one until the redeployed backend has passed System Diagnostics.
+    const _urlEl = document.getElementById('ntfyProxyUrl'), _url = _urlEl.value.trim(), _from = _psFrom();
+    const _m = _url.match(/^(https?:\/\/[^?#]*\/)([A-Za-z0-9._-]+\.php)$/i);
+    let _name = _m ? _m[2] : 'proxy_ntfy.php', _note = '';
+    if (_from === 'rotate' && _url) {
+        _name = (_m && _m[2].toLowerCase() === 'proxy_ntfy.php') ? 'proxy_ntfy_2.php' : 'proxy_ntfy.php';
+        if (_m) { _urlEl.value = _m[1] + _name; saveInput(_urlEl);
+                  _note = 'Downloaded ' + _name + '. The ntfy Proxy URL box now says:\n' + _urlEl.value + '\n\nUpload the file there, beside your current proxy file (do not replace or delete that yet), before you copy the system code. The steps under ntfy Proxy Secret give the full order.'; }
+        else _note = 'Downloaded ' + _name + '. Your Proxy URL does not end in a .php file name, so it was not changed: set it to the address of the new file by hand before you copy the system code.';
+    }
+    if (_from === 'rotate') _psSetFrom('rotated');
+    else if (_from === 'made' && !_url) _psSetFrom('ok');
+    proxySecretUpdateUI();
+    a.download = _name;
     a.click();
     URL.revokeObjectURL(a.href);
+    if (_note) alert(_note);
 }
 
 /**
