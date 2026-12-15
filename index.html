@@ -8,6 +8,9 @@
        service worker caches are per install folder (F102-2). Built from index__13_ by patch_fac14.py. -->
   <!-- index__17_ (S241): greeting box in Step 1 (config.json greeting); sw.js no longer pre-caches Tone.js or the Tailwind CDN; manifest theme_color #f5f6f8; ORS Get Key link; Healthchecks help says period 1 min / grace 10 min; the proxy download is proxy_ntfy__3_ with only the two define values filled in; Sites blueprint has Site GPS and Logo URL (M, N). Built from index__16_ by patch_factory17.py. -->
   <!-- index__18_ (S242): the ntfy proxy secret is its own random secret (no longer the Master Key) and is never changed silently; a secret equal to the Master Key is kept with a warning and a "Make a separate secret" button (safe-order steps, new file name); a secret made in a fresh browser with a Proxy URL set must be confirmed before the system code is copied; the backend gets the same trimmed secret as the proxy file; a page load no longer changes the greeting. Built from index__17_ by patch_factory18.py. -->
+  <!-- index__19_ (S244): a browser with no saved keys asks "New set-up, or rebuilding an existing one?" and hands out nothing that holds a key until answered (rebuilding: keys and proxy pasted from Code.gs); the three-button choice panel is gone; each new proxy secret gets its own file <organisation name without vowels>-NTFY_proxy_<next number>.php with one organisation comment line; "Move to a new proxy file" for any install with a proxy; "Cancel this change"; proxy URLs ending / or ?... handled; an out-of-date tab refuses; %% refused in the proxy secret; the country choice is saved; a settings file can be saved and imported. Built from index__18_ by patch_factory19.py. -->
+  <!-- index__20_ (S246): a rebuild must be complete before a proxy secret change and then counts as saved; COPY refuses a Proxy URL with ?, # or %%; the clash check is "the new address must say Not Found" before uploading; imported values that could break Code.gs or the Monitor are refused; import is all or nothing; typing in an out-of-date tab is not saved; the worker test route starts at Settings; "File to upload" follows the organisation name; a change started in index__18_ says how to go back. Built from index__19_ by patch_factory20.py. -->
+  <!-- index__21_ (S247-01): while Rebuilding, a proxy secret change first asks the same "still blank or at this page's default" question as COPY. Built from index__20_ by patch_factory21.py. -->
   <!-- index__15_ (S137, F135-1): sw.js gets the worker template's OTG-SW-OUTBOX block (background sending on Android) when the
        Worker App Pack is made; an older worker template gives the same sw.js as index__14_. Built from index__14_ by patch_fac15.py. -->
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏭</text></svg>">
@@ -99,11 +102,36 @@
       <div class="p-6 md:p-10">
 
         <div id="step1" class="step-section active space-y-8" role="tabpanel" aria-labelledby="tab1">
+          <!-- S244 (R1): asked only in a browser with no saved keys. Until answered, nothing that holds a key leaves the page. -->
+          <div id="setupAsk" style="display:none" class="p-4 rounded-2xl border-2 border-amber-500 bg-amber-950 text-amber-100 text-sm leading-snug">
+              <p class="font-black text-base mb-1">New set-up, or rebuilding an existing one?</p>
+              <p class="mb-3">This browser has no saved keys. Answer before you copy or download anything: until you do, this page hands out nothing that holds a key, and makes no keys by itself.</p>
+              <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="setupAnswer('new')" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">New set-up</button>
+                  <button type="button" onclick="setupAnswer('existing')" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">Rebuilding an existing one</button>
+                  <button type="button" onclick="settingsImportPick()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">Import a saved settings file</button>
+              </div>
+          </div>
+          <div id="setupExisting" style="display:none" class="p-4 rounded-2xl border-2 border-amber-500 bg-amber-950 text-amber-100 text-sm leading-snug">
+              <p class="font-black text-base mb-1">Rebuilding: paste these from your current Code.gs</p>
+              <p class="mb-2">Open your spreadsheet, then Extensions, then Apps Script. Near the top of Code.gs, copy the text between the quotation marks on each line named below and paste it into the box named. Do not paste it into chat, email or a document.</p>
+              <ul id="setupExistingNeed" class="list-disc ml-5 mb-2"></ul>
+              <label class="flex items-start gap-2 mb-3 cursor-pointer"><input type="checkbox" id="setupNoProxy" class="mt-1" onchange="setupNoProxyChanged(this)"><span>This installation has no proxy (NTFY_PROXY_URL in Code.gs is empty). A free ntfy.sh set-up run from Google Apps Script needs a proxy: tick this only if you self-host ntfy or have a paid ntfy.sh plan.</span></label>
+              <p class="font-black mb-1">Still blank or at this page's default. Each goes into the system code as it is, so fill in the ones your installation uses before you copy:</p>
+              <ul id="setupExistingBlank" class="list-disc ml-5"></ul>
+          </div>
+          <div class="p-3 rounded-2xl border border-gray-700 bg-gray-900 text-xs text-gray-300 flex flex-wrap items-center gap-2">
+              <span class="font-black text-white">Settings file</span>
+              <button type="button" onclick="settingsSave()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">Save settings file</button>
+              <button type="button" onclick="settingsImportPick()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">Import settings file</button>
+              <input type="file" id="settingsFileInput" accept=".json,application/json" class="hidden" onchange="settingsImport(this)">
+              <span>Holds every key and secret in plain text. Keep it only somewhere secure that only you can open.</span>
+          </div>
           <div class="grid md:grid-cols-2 gap-8">
             <div class="space-y-6">
               <div>
                   <label for="orgName" class="block text-blue-300 font-extrabold mb-1 text-xs uppercase tracking-widest">1. Organisation Name</label>
-                  <input type="text" id="orgName" class="input-field" value="My Organisation" oninput="saveInput(this)">
+                  <input type="text" id="orgName" class="input-field" value="My Organisation" oninput="saveInput(this); proxySecretUpdateUI();">
                   <p class="help-text italic">Appears in app headers, report emails, and generated safety manuals.</p>
               </div>
 
@@ -134,7 +162,7 @@
         <input type="text" id="secretKey"
                class="input-field text-yellow-400 font-mono text-sm py-2"
                placeholder="e.g. kauri-harbour-ember-summit-47-rimu"
-               oninput="updateKeyCounter(); saveInput(this); validateKey(); proxySecretUpdateUI();">
+               oninput="updateKeyCounter(); saveInput(this); _keyTyped(this); validateKey(); proxySecretUpdateUI();">
         <button onclick="generateSecureKey('secretKey')" class="btn bg-gray-700 hover:bg-gray-600 text-white py-2">🔄</button>
     </div>
     <p class="help-text italic">Used by administrators to access the spreadsheet. <strong>Do not share.</strong></p>
@@ -142,7 +170,7 @@
     <div>
         <label for="workerKey" class="block text-blue-300 font-extrabold mb-1 text-xs">Worker Key (App Setup)</label>
         <div class="flex gap-2">
-            <input type="text" id="workerKey" class="input-field text-green-400 font-mono text-sm py-2" oninput="saveInput(this)">
+            <input type="text" id="workerKey" class="input-field text-green-400 font-mono text-sm py-2" oninput="saveInput(this); _keyTyped(this)">
             <button onclick="generateSecureKey('workerKey')" class="btn bg-gray-700 hover:bg-gray-600 text-white py-2">🔄</button>
         </div>
     </div>
@@ -150,7 +178,7 @@
 
               <div>
                   <label for="countrySelect" class="block text-blue-300 font-extrabold mb-1 text-xs uppercase tracking-widest">3. Regional Logic</label>
-                  <select id="countrySelect" class="input-field cursor-pointer py-3 text-sm font-black" onchange="updateRegionInfo()">
+                  <select id="countrySelect" class="input-field cursor-pointer py-3 text-sm font-black" onchange="saveInput(this); updateRegionInfo()">
                       <option value="+64">New Zealand (+64)</option><option value="+61">Australia (+61)</option><option value="+44">United Kingdom (+44)</option><option value="+1">USA / Canada (+1)</option>
                   </select>
                   <div class="mt-2 bg-gray-900 p-3 rounded text-[10px] text-white grid grid-cols-2 gap-2 border border-gray-800 font-black font-mono">
@@ -421,7 +449,7 @@
                     <label for="ntfyProxyUrl" class="text-[11px] font-black text-teal-300 uppercase tracking-widest">ntfy Proxy URL <span class="text-gray-500 font-normal normal-case tracking-normal">(optional)</span></label>
                     <a href="#" onclick="return false;" class="link text-gray-500 cursor-default">Advanced</a>
                 </div>
-                <input type="url" id="ntfyProxyUrl" class="input-field py-2 text-xs font-mono font-bold" placeholder="https://yoursite.com/proxy_ntfy.php (leave blank if not needed)" oninput="saveInput(this); proxySecretUpdateUI();">
+                <input type="url" id="ntfyProxyUrl" class="input-field py-2 text-xs font-mono font-bold" placeholder="https://yoursite.com/proxy_ntfy.php (leave blank if not needed)" oninput="saveInput(this); _keyTyped(this); proxySecretUpdateUI();">
                 <p class="help-text italic leading-tight">If overdue-alert ntfy pushes are not arriving, Google's shared trigger-path IPs may be blocked by ntfy.sh. Upload <code>proxy_ntfy.php</code> to your cPanel hosting and paste its URL here — the backend routes trigger-path notifications through your proxy's clean IP instead. Not required if you self-host ntfy or use an ntfy.sh paid plan. See the IT Advisor Overview for details.</p>
             </div>
             <div class="pt-4 border-t border-gray-700">
@@ -433,33 +461,33 @@
                     <p class="mb-2">The Master Key controls your backend, and this secret is also stored in the proxy file on your web host. It has been kept as it is, so alarm pushes keep working. To change it, use the button: the backend and the proxy file must change together, in the order shown.</p>
                     <button type="button" onclick="proxySecretMakeSeparate()" class="btn bg-amber-700 hover:bg-amber-600 text-white text-xs font-black py-2 px-3">Make a separate secret</button>
                 </div>
-                <div id="proxySecretChoose" style="display:none" class="mt-2 p-3 rounded-xl border border-amber-500 bg-amber-950 text-amber-200 text-xs leading-snug">
-                    <p class="font-black mb-1">⚠ Choose before you copy the system code.</p>
-                    <p class="mb-2">This page made a new proxy secret in this browser, and a Proxy URL is set. If the proxy file at that address is from an earlier set-up, it holds a different secret and alarm pushes through it would fail.</p>
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" onclick="proxySecretPaste()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">I'll paste the secret from my current proxy file</button>
-                        <button type="button" onclick="proxySecretUseMaster()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">My current proxy file uses my Master Key</button>
-                        <button type="button" onclick="proxySecretNewProxy()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">New proxy: I will upload the new file</button>
-                    </div>
+                <div id="proxySecretMove" style="display:none" class="mt-2 text-xs text-gray-300 leading-snug">
+                    <button type="button" onclick="proxySecretMakeSeparate()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">Move to a new proxy file (new secret)</button>
+                    <p class="mt-1">For example when this installation shares its proxy file with another one. The steps that appear keep alarm pushes working throughout.</p>
                 </div>
+                <p id="proxySecretNote" style="display:none" class="mt-2 p-3 rounded-xl border border-amber-500 bg-amber-950 text-amber-200 text-xs leading-snug font-bold"></p>
                 <div id="proxySecretSteps" style="display:none" class="mt-2 p-3 rounded-xl border border-teal-500 bg-gray-950 text-teal-100 text-xs leading-snug">
                     <p class="font-black mb-1">Changing the proxy secret: do these in order. Alarm pushes keep working throughout.</p>
                     <ol class="list-decimal ml-5 space-y-1 mb-2">
-                        <li>Click "Download Configured proxy_ntfy.php" below. It saves under a new name (proxy_ntfy_2.php, or proxy_ntfy.php if your current file is proxy_ntfy_2.php), and the Proxy URL box changes to match.</li>
-                        <li>Upload that file to the same folder on your web host as your current proxy file. Do not replace or delete the current file yet.</li>
+                        <li>Click "Download Configured Proxy File" below. It saves under a new name (your organisation's name without vowels, -NTFY_proxy_ and the next number), and the Proxy URL box changes to match.</li>
+                        <li>Before you upload, open the new Proxy URL in a browser: it must say "Not Found". If it says "Forbidden", a file with that name is already there (another organisation's, or an old one of yours): do not upload; click "Cancel this change" and ask for help. Then upload the file to the folder on your web host that holds your current proxy file, under exactly that name. Do not replace or delete the current file yet.</li>
                         <li>Open the new Proxy URL in a browser. It should say "Forbidden".</li>
                         <li>Go to Step 3, click "Copy System Code", paste it over all the code in the Apps Script editor and click Save.</li>
                         <li>In Apps Script: Deploy, Manage deployments, the pencil (Edit), Version: New version, Deploy.</li>
                         <li>In the spreadsheet: OTG Admin, Run System Diagnostics. "ntfy Push" must show PASS via proxy.</li>
-                        <li>Send a test alert from a worker's phone (Settings) and check the push arrives.</li>
-                        <li>Only now delete the old proxy file from your web host.</li>
+                        <li>On the phone of a worker whose emergency contact has an ntfy topic: Settings (the gear at the top), then Help and support, Test your contacts, "Send a test to my contacts". Check the push arrives on the contact's phone.</li>
+                        <li>Only now delete the old proxy file from your web host, and only once every installation that uses it has passed its own test.</li>
                     </ol>
+                    <p class="mb-2">If step 6 or 7 fails, or you stop part way: click "Cancel this change", then copy the system code again and paste, save and deploy it, so the backend goes back to the old file.</p>
+                    <p id="proxySecretNoCancel" style="display:none" class="mb-2 font-bold text-amber-200">This change was started in an older Factory, so "Cancel this change" is not available. To go back, paste your old ntfy Proxy URL and ntfy Proxy Secret into the boxes above (NTFY_PROXY_URL and NTFY_PROXY_SECRET in the Code.gs that is deployed now), then copy the system code again and paste, save and deploy it.</p>
                     <button type="button" onclick="proxySecretStepsDone()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">Done - hide these steps</button>
+                    <button type="button" id="proxySecretCancelBtn" style="display:none" onclick="proxySecretCancel()" class="btn bg-gray-700 hover:bg-gray-600 text-white text-xs font-black py-2 px-3">Cancel this change</button>
                 </div>
             </div>
             <div class="pt-4 border-t border-gray-700">
-                <p class="help-text italic leading-tight mb-2">Download a ready-to-upload <code>proxy_ntfy.php</code> with your proxy secret and ntfy server already embedded — no manual editing required. Enter the downloaded file's public URL in the Proxy URL field above after uploading it to your hosting. The file must hold the same secret as your backend: if you change the secret, follow the steps shown above, in order.</p>
-                <button onclick="downloadProxyPhp()" class="btn bg-teal-800 hover:bg-teal-700 text-white text-xs font-black uppercase tracking-widest py-2 px-4">⬇ Download Configured proxy_ntfy.php</button>
+                <p class="help-text italic leading-tight mb-2">Download a ready-to-upload proxy file with your proxy secret and ntfy server already in it - no editing needed. Upload it under exactly the name below, then put its address in the ntfy Proxy URL box above. Each new secret gets a new file name: your organisation's name as one word without vowels, then -NTFY_proxy_ and the next number (for example WllngtnPrprtySrvcs-NTFY_proxy_1.php), so a change never replaces the file in use. Before you upload, open the address the file will have in a browser: it must say Not Found. If it says Forbidden, a file with that name is already there (another organisation with a similar name could have one), and uploading over it would stop that organisation's alarm pushes. The file must hold the same secret as your backend: if you change the secret, follow the steps shown above, in order.</p>
+                <p class="text-xs text-teal-200 font-black mb-2">File to upload: <span id="proxyFileName" class="font-mono"></span></p>
+                <button onclick="downloadProxyPhp()" class="btn bg-teal-800 hover:bg-teal-700 text-white text-xs font-black uppercase tracking-widest py-2 px-4">⬇ Download Configured Proxy File</button>
             </div>
         </div>
     </div>
@@ -1005,9 +1033,8 @@ self.addEventListener('message', event => {
         document.getElementById('mainContent').classList.remove('blur-sm');
         loadPersistedData();
         updateMockupUI();
-        if(!document.getElementById('secretKey').value) generateSecureKey('secretKey');
-        if(!document.getElementById('workerKey').value) generateSecureKey('workerKey');
-        proxySecretInit();          // S242: a saved proxy secret is kept; none saved -> a new random one
+        setupInit();                // S244 (R1): no saved keys -> the question; keys are made only for a new set-up or a saved browser
+        proxySecretInit();          // S244: a saved proxy secret is kept; a new one gets its own file name; nothing made while unanswered or rebuilding
         updateRegionInfo(true);     // S242: page load - a saved or typed greeting is never changed
         setupDragDrop();
         for (const [k, f] of Object.entries(FILES)) {
@@ -1031,7 +1058,7 @@ self.addEventListener('message', event => {
     function updateCharCount(el) { document.getElementById('charCount').innerText = `${el.value.length}/${el.maxLength}`; }
 
     // S103 helpers ------------------------------------------------------------------------------------------
-    const FACTORY_BUILD = 'index__18_';
+    const FACTORY_BUILD = 'index__21_';
     // index__15_ (F135-1): the worker template's OTG-SW-OUTBOX block goes into sw.js, copied exactly. Function replacers are used,
     // so '$' signs in the block are never read as replacement patterns. Missing, or a marker found twice: no block, and sw.js works
     // exactly as index__14_'s did (only the comment line differs).
@@ -1283,7 +1310,7 @@ function applyPreset(p, a, el) {
     function copyData(k) { navigator.clipboard.writeText(BLUEPRINTS[k]); alert(k + " Blueprint Copied!"); }
     function openMagicLink() { window.open(MASTER_SHEET_URL, '_blank'); }
     function toggleCheck(el) { el.classList.toggle('checked'); el.querySelector('input').checked = el.classList.contains('checked'); }
-    function loadPersistedData() { ['orgName', 'secretKey', 'workerKey', 'webAppUrl', 'geminiKey', 'orsKey', 'w3wKey', 'textbeltKey', 'twilioSid', 'twilioToken', 'twilioFrom', 'burstKey', 'burstSecret', 'burstFrom', 'smsProvider', 'folderId', 'healthEmail', 'healthcheckUrl', 'ntfyServer', 'ntfyProxyUrl', 'ntfyProxySecret', 'escalationMins', 'countrySelect', 'appName', 'cartoKey', 'greeting'].forEach(id => { const v = localStorage.getItem('otg_' + id); if(v) { const el = document.getElementById(id); if(el) el.value = v; } }); ['chkRedaction', 'chkVehicle', 'chkTravelReport', 'chkMileage'].forEach(id => { const v = localStorage.getItem('otg_' + id); if(v !== null) document.getElementById(id).checked = (v === 'true'); }); updateSmsProviderUI();
+    function loadPersistedData() { _PERSIST_IDS.forEach(id => { const v = localStorage.getItem('otg_' + id); if(v) { const el = document.getElementById(id); if(el) el.value = v; } }); _PERSIST_CHK.forEach(id => { const v = localStorage.getItem('otg_' + id); if(v !== null) document.getElementById(id).checked = (v === 'true'); }); updateSmsProviderUI();
         // S242: no proxy secret sync state any more - proxySecretInit() (window.onload) keeps a saved secret as it is.
     }
     function updateSmsProviderUI() {
@@ -1309,7 +1336,11 @@ function applyPreset(p, a, el) {
     function setupDragDrop() { const dz = document.getElementById('dropZone'); dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('border-blue-500'); }); dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('border-blue-500'); if (e.dataTransfer.files.length) handleLogo({files:e.dataTransfer.files}); }); }
     function gotoStep(n) { document.querySelectorAll('.step-section').forEach(e=>e.classList.remove('active')); document.getElementById('step'+n).classList.add('active'); for(let i=1; i<=5; i++) { document.getElementById('tab'+i).classList.toggle('active', i===n); document.getElementById('tab'+i).setAttribute('aria-selected', i===n ? 'true' : 'false'); } if(n===3) generateScript(); }
     function toggleVehicle() { document.getElementById('vehOptions').classList.toggle('hidden', !document.getElementById('chkVehicle').checked); }
-    function copyScript() { if (!proxySecretReadyForCode()) return; generateScript(); navigator.clipboard.writeText(document.getElementById('codeDisplay').textContent); alert("Copied!"); }
+    function copyScript() {   // S244: answered, tab up to date, rebuild pasted, proxy matches, imported values checked
+        if (!_gate('the system code') || !_setupNeedsOk() || !proxySecretReadyForCode() || !_setupBlanksOk() || !_importCheck()) return;
+        generateScript(); navigator.clipboard.writeText(document.getElementById('codeDisplay').textContent); alert("Copied!");
+        if (_setup() === 'existing') { localStorage.setItem('otg_setup', 'saved'); setupUpdateUI(); }   // the rebuild is done
+    }
 
     function generateScript() {
         if(!TEMPLATES.backend) return;
@@ -1425,10 +1456,12 @@ function updateMockupUI() {
 
 // UPDATED: Save input and refresh the mockup
 function saveInput(el) {
+    if (_staleTyping()) return;   // S246-07: another tab saved settings since this tab loaded
     localStorage.setItem('otg_' + el.id, el.type === 'checkbox' ? el.checked : el.value);
     if(el.id === 'orgName' || el.id === 'logoUrl') updateMockupUI();
 }
 function testConnection() {
+    if (!_gate('the connection test sends your Master Key to the web app')) return;   // S244
     const url = document.getElementById('webAppUrl').value.trim();
     const key = document.getElementById('secretKey').value.trim();
     const resBox = document.getElementById('testResult');
@@ -1596,6 +1629,7 @@ function testConnection() {
     }
 
     function downloadConfig() {
+        if (!_gate('config.json')) return;   // S244 (no button calls this today)
         const mKey = document.getElementById('secretKey').value.trim();
         if (mKey.length < 32 || mKey.length > 64) {
             alert('🚨 SECURITY: The Secret Key must be 32–64 characters before downloading config.');
@@ -1635,6 +1669,7 @@ function testConnection() {
     // supervisor tool, not a public PWA, so it doesn't need the Config Model).
     // =========================================================================
     function downloadMonitor() {
+        if (!_gate('the Monitor')) return;   // S244
         if (!TEMPLATES.monitor) {
             alert('⚠️ Monitor template not loaded. Please refresh the Factory page and try again.');
             return;
@@ -1818,6 +1853,12 @@ function testConnection() {
      * Conditionally includes: worker_guide.html (when guide template is loaded)
      */
     async function downloadWorkerPack() {
+        if (!_gate('the Worker App Pack')) return;   // S244
+        if (_setup() === 'existing' && (!document.getElementById('workerKey').value.trim() || _keyFrom('workerKey') !== 'typed')) {
+            alert('Rebuilding: paste the Worker Key from your current Code.gs (the WORKER_KEY line) into Step 1 first. The pack gives it to every phone, and a different one would stop them all.');
+            gotoStep(1); return;
+        }
+        if (!_importCheck()) return;
         if (!TEMPLATES.worker) {
             alert('⚠️ Worker template not loaded. Please refresh the Factory page and try again.');
             return;
@@ -1984,22 +2025,179 @@ function generateSecureKey(id) {
         input.value = [pick(), pick(), pick(), pick(), num, pick()].join('-');
     }
     saveInput(input);
+    localStorage.setItem('otg_keyFrom_' + id, 'made');   // S244: a rebuild needs the key pasted from Code.gs, not one made here
     if (id === 'secretKey') { validateKey(); proxySecretUpdateUI(); }   // S242: the proxy secret is not touched
 }
 
 /**
- * S242 PROXY SECRET: its own random secret, never the Master Key, and never changed silently.
- * otg_proxySecretFrom records where the box's value came from:
- *   made    - made by this page in this browser (nothing was saved); no proxy file downloaded for it while a Proxy URL was set
- *   rotate  - made by "Make a separate secret"; the new proxy file is not downloaded yet
- *   rotated - made by that button and downloaded; the safe-order steps stay on screen until "Done"
- *   ok      - made here and downloaded with no Proxy URL set, or the person chose "New proxy"
- *   typed   - typed or pasted by the person (for a rebuild: copied from the proxy file already on the web host)
- *   (none)  - saved by an older Factory: kept as it is
+ * S244 SET-UP AND PROXY SECRET (index__19_).
+ * otg_setup: (none) - not answered: a browser with no saved keys. Nothing that holds a key leaves the page.
+ *            new      - a new set-up: keys and proxy secret made here, as in index__18_
+ *            existing - rebuilding: the keys and proxy are pasted from the current Code.gs before COPY SYSTEM CODE
+ *            saved    - this browser already had both keys, or a rebuild was copied, or a settings file was imported
+ * otg_keyFrom_<id>: typed / made, for the Master Key, the Worker Key and the Proxy URL.
+ * otg_proxySecretFrom: where the proxy secret came from
+ *   page    - made by this page; tied to its own file name otg_proxyFile (<organisation without vowels>-NTFY_proxy_<n>.php), fixed at its first download
+ *   rotate  - made by "Make a separate secret"; the new file is not downloaded yet
+ *   rotated - that file is downloaded and the Proxy URL moved to it; the steps stay on screen until Done or Cancel
+ *   typed   - typed or pasted by the person
+ *   (none), ok - saved by an older Factory: kept as it is.  made - an index__18_ secret made here: asked about once (setupInit)
+ * otg_proxyPrev: the URL, secret, state and file name before "Make a separate secret", for "Cancel this change".
  */
+const _PERSIST_IDS = ['orgName', 'secretKey', 'workerKey', 'webAppUrl', 'geminiKey', 'orsKey', 'w3wKey', 'textbeltKey', 'twilioSid', 'twilioToken', 'twilioFrom', 'burstKey', 'burstSecret', 'burstFrom', 'smsProvider', 'folderId', 'healthEmail', 'healthcheckUrl', 'ntfyServer', 'ntfyProxyUrl', 'ntfyProxySecret', 'escalationMins', 'countrySelect', 'appName', 'cartoKey', 'greeting'];
+const _PERSIST_CHK = ['chkRedaction', 'chkVehicle', 'chkTravelReport', 'chkMileage'];
+function _byId(i) { return document.getElementById(i); }
+function _setup() { return localStorage.getItem('otg_setup') || ''; }
+function _keyFrom(id) { return localStorage.getItem('otg_keyFrom_' + id) || ''; }
+function _keyTyped(el) { if (_staleTyping()) return; localStorage.setItem('otg_keyFrom_' + el.id, 'typed'); setupUpdateUI(); }
+var _staleWarned = false;
+function _staleTyping() {   // S246-07: true (and one alert per tab) once another tab has saved settings; nothing typed here is then saved
+    let w = false; try { w = _otherTabWrote; } catch (e) { return false; }
+    if (!w) return false;
+    if (!_staleWarned) { _staleWarned = true; alert('This tab is out of date: the settings were changed in another tab or window, so what you type here is not saved.\n\nReload this page (press F5, or close this tab and open the Factory again), check the values, then type it again.'); }
+    return true;
+}
+
+// ---- R1: new set-up or rebuilding ----
+function setupInit() {
+    if (!_setup()) {
+        const has = k => !!(localStorage.getItem('otg_' + k) || '').trim();
+        // index__18_ made the proxy secret here, in the same load as both keys, and nobody settled it: they may not be this install's
+        const made18 = localStorage.getItem('otg_proxySecretFrom') === 'made';
+        if (has('secretKey') && has('workerKey') && !made18) localStorage.setItem('otg_setup', 'saved');
+    }
+    if (_setup() === 'new' || _setup() === 'saved') _setupFillKeys();
+    const np = _byId('setupNoProxy'); if (np) np.checked = localStorage.getItem('otg_setupNoProxy') === 'true';
+    setupUpdateUI();
+}
+function _setupFillKeys() {
+    if (!_byId('secretKey').value) generateSecureKey('secretKey');
+    if (!_byId('workerKey').value) generateSecureKey('workerKey');
+}
+function setupAnswer(kind) {
+    const st = _tabStale(); if (st) { alert(st); return; }
+    if (_setup()) { setupUpdateUI(); proxySecretUpdateUI(); return; }
+    if (kind === 'existing') {
+        // nothing the page (or an older Factory) made is kept as if it were theirs: these come from Code.gs
+        ['secretKey', 'workerKey', 'ntfyProxyUrl'].forEach(id => { const e = _byId(id); if (e && e.value && _keyFrom(id) !== 'typed') { e.value = ''; saveInput(e); } });
+        if (_psFrom() !== 'typed') {
+            const ps = _byId('ntfyProxySecret'); if (ps.value) { ps.value = ''; saveInput(ps); }
+            localStorage.removeItem('otg_proxySecretFrom'); localStorage.removeItem('otg_proxyFile');
+        }
+        localStorage.setItem('otg_setup', 'existing');
+        validateKey();
+    } else {
+        localStorage.setItem('otg_setup', 'new');
+        _setupFillKeys();
+    }
+    proxySecretInit();
+    setupUpdateUI();
+}
+function setupNoProxyChanged(el) { if (_staleTyping()) return; localStorage.setItem('otg_setupNoProxy', String(!!el.checked)); setupUpdateUI(); proxySecretUpdateUI(); }
+function _setupNeeds() {   // rebuilding: what must still be pasted from Code.gs
+    const n = [], v = id => _byId(id).value.trim();
+    if (!v('secretKey') || _keyFrom('secretKey') !== 'typed') n.push('Secret Key (Admin Only): paste the MASTER_KEY value');
+    if (!v('workerKey') || _keyFrom('workerKey') !== 'typed') n.push('Worker Key (App Setup): paste the WORKER_KEY value');
+    if (v('ntfyProxyUrl')) {
+        if (_keyFrom('ntfyProxyUrl') !== 'typed') n.push('ntfy Proxy URL: paste the NTFY_PROXY_URL value');
+        if (!v('ntfyProxySecret') || _psFrom() !== 'typed') n.push('ntfy Proxy Secret: paste the NTFY_PROXY_SECRET value');
+    } else if (localStorage.getItem('otg_setupNoProxy') !== 'true') {
+        n.push('ntfy Proxy URL and ntfy Proxy Secret: paste the NTFY_PROXY_URL and NTFY_PROXY_SECRET values, or tick "This installation has no proxy"');
+    }
+    return n;
+}
+function _setupBlanks() {   // rebuilding: settings still blank, or at this page's default because this browser never saved them
+    const out = [], v = id => (_byId(id) ? String(_byId(id).value).trim() : ''), saved = id => !!localStorage.getItem('otg_' + id);
+    if (!v('orgName') || v('orgName') === 'My Organisation') out.push('Organisation Name: ' + (v('orgName') ? 'the page\'s example "My Organisation"' : 'blank'));
+    if (!saved('countrySelect')) out.push('Regional Logic: not chosen in this browser, so New Zealand (+64)');
+    if (!saved('escalationMins')) out.push('Alarm Grace Period: not set in this browser, so ' + (v('escalationMins') || '15') + ' minutes');
+    if (_PERSIST_CHK.some(id => localStorage.getItem('otg_' + id) === null)) out.push('The tick boxes beside the Alarm Grace Period: not set in this browser, so the page\'s defaults');
+    const sms = v('smsProvider');
+    if (sms === 'none' || !sms) out.push('SMS provider: Disabled (no SMS alarms)');
+    else (sms.indexOf('twilio') === 0 ? [['twilioSid', 'Twilio Account SID'], ['twilioToken', 'Twilio Auth Token'], ['twilioFrom', 'Twilio From Number']]
+          : sms === 'textbelt' ? [['textbeltKey', 'Textbelt API Key']]
+          : [['burstKey', 'Kudosity API Key'], ['burstSecret', 'Kudosity API Secret'], ['burstFrom', 'Kudosity From']]).forEach(([id, l]) => { if (!v(id)) out.push(l + ': blank'); });
+    [['geminiKey', 'Gemini key'], ['orsKey', 'ORS key'], ['w3wKey', 'what3words key'], ['folderId', 'Photo Folder ID'], ['healthEmail', 'System Health Report Email'],
+     ['healthcheckUrl', 'Healthchecks.io Ping URL'], ['ntfyServer', 'ntfy server (blank means ntfy.sh)'], ['webAppUrl', 'Web App URL (Step 3)']].forEach(([id, l]) => { if (!v(id)) out.push(l + ': blank'); });
+    return out;
+}
+function _setupNeedsOk() {
+    if (_setup() !== 'existing') return true;
+    const n = _setupNeeds(); if (!n.length) return true;
+    alert('Rebuilding: paste these from your current Code.gs first (Step 1, the panel at the top):\n\n- ' + n.join('\n- '));
+    gotoStep(1); const e = _byId('setupExisting'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center' });
+    return false;
+}
+function _setupBlanksOk() {
+    if (_setup() !== 'existing') return true;
+    const b = _setupBlanks(); if (!b.length) return true;
+    return confirm('Rebuilding: these settings are still blank or at this page\'s default:\n\n- ' + b.join('\n- ') +
+        '\n\nEach one goes into the system code exactly as it is now. If your installation uses any of them, Cancel, fill them in and copy again.\n\nOK: copy anyway.  Cancel: go back.');
+}
+function setupUpdateUI() {
+    const s = _setup();
+    _psShow('setupAsk', !s);
+    _psShow('setupExisting', s === 'existing');
+    const sk = _byId('secretKey'), wk = _byId('workerKey');
+    if (sk) sk.placeholder = s ? 'e.g. kauri-harbour-ember-summit-47-rimu' : 'Answer the question at the top of Step 1 first';
+    if (wk) wk.placeholder = s ? '' : 'Answer the question at the top of Step 1 first';
+    if (s === 'existing') {
+        const list = (id, items, none) => { const e = _byId(id); if (!e) return; e.textContent = ''; (items.length ? items : [none]).forEach(t => { const li = document.createElement('li'); li.textContent = t; e.appendChild(li); }); };
+        list('setupExistingNeed', _setupNeeds(), 'All pasted.');
+        list('setupExistingBlank', _setupBlanks(), 'None.');
+    }
+}
+document.addEventListener('input', () => { if (_setup() === 'existing') setupUpdateUI(); });
+document.addEventListener('change', () => { if (_setup() === 'existing') setupUpdateUI(); });
+
+// ---- N5: a tab whose values are out of date refuses ----
+let _otherTabWrote = false;
+window.addEventListener('storage', e => { if (e.storageArea === localStorage && (e.key === null || String(e.key).indexOf('otg_') === 0)) _otherTabWrote = true; });
+function _tabStale() {
+    let diff = '';
+    const norm = x => String(x).replace(/[\r\n]/g, '').trim();   // as a text, url or email box shows a saved value: no line breaks, no outer spaces
+    for (const id of _PERSIST_IDS) { const e = _byId(id), v = localStorage.getItem('otg_' + id); if (e && v && norm(v) !== norm(e.value)) { diff = id; break; } }
+    if (!diff) for (const id of _PERSIST_CHK) { const e = _byId(id), v = localStorage.getItem('otg_' + id); if (e && v !== null && v !== String(e.checked)) { diff = id; break; } }
+    if (!diff && !_otherTabWrote) return '';
+    const lab = diff ? String((document.querySelector('label[for="' + diff + '"]') || {}).textContent || diff).replace(/\s+/g, ' ').trim() : '';
+    return 'This tab is out of date: ' + (diff ? 'the "' + lab + '" box does not match the settings saved in this browser' : 'the settings were changed in another tab or window') +
+        '. Nothing was copied, downloaded or changed.\n\nReload this page (press F5, or close this tab and open the Factory again), check the values, then try again.' +
+        (diff ? ' If you did not type in that box, a password manager may have filled it: correct it after the reload.' : '');
+}
+function _gate(what) {   // before anything that holds a key leaves the page
+    if (!_setup()) {
+        alert('Answer the question at the top of Step 1 first: is this a new set-up, or are you rebuilding an existing one?\n\nUntil you answer, this page hands out nothing that holds a key (' + what + ').');
+        gotoStep(1); const q = _byId('setupAsk'); if (q && q.scrollIntoView) q.scrollIntoView({ block: 'center' });
+        return false;
+    }
+    const st = _tabStale(); if (st) { alert(st); return false; }
+    return true;
+}
+
+// ---- proxy secret ----
 function _newProxySecret() {   // 32 random bytes, base64url: 43 characters of A-Z a-z 0-9 - _
     const b = crypto.getRandomValues(new Uint8Array(32));
     return btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function _proxyOrgCode() {   // R2 (Russell, 14/12/2026): the organisation name as one word without vowels (each word keeps its first letter), A-Z a-z 0-9 only
+    const w = String(_byId('orgName').value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+    return w.map(x => x[0] + x.slice(1).replace(/[aeiou]/gi, '')).join('').slice(0, 30) || 'OTG';
+}
+function _newProxyFileName() {   // <code>-NTFY_proxy_<n>.php: n is one more than the number in the Proxy URL (same code) and than any number this browser has handed out, so never the file in use
+    const code = _proxyOrgCode(), p = _proxyUrlParts(_byId('ntfyProxyUrl').value);
+    const m = p && p.file.match(/^(.+)-NTFY_proxy_(\d+)\.php$/i);
+    const n = Math.max(m && m[1].toLowerCase() === code.toLowerCase() ? parseInt(m[2], 10) : 0, parseInt(localStorage.getItem('otg_proxyNumMax') || '0', 10) || 0) + 1;
+    return code + '-NTFY_proxy_' + n + '.php';
+}
+function _proxyNumUsed(name) { const m = String(name).match(/-NTFY_proxy_(\d+)\.php$/); if (m && (parseInt(localStorage.getItem('otg_proxyNumMax') || '0', 10) || 0) < +m[1]) localStorage.setItem('otg_proxyNumMax', m[1]); }
+const _PS_CLASH = 'Before you upload it, open the address it will have (the folder of your proxy file, then this name) in a browser. It must say "Not Found". If it says "Forbidden", a file with this name is already there - another organisation\'s with a similar name, or an old one of yours - and uploading over it would stop the alarm pushes that use it: do not upload, stop and ask for help.';
+function _proxyUrlParts(u) {   // N4: folder and .php file name of a Proxy URL; a trailing / and any ?... or #... are dropped. null if no .php name
+    u = String(u || '').trim(); if (!u) return null;
+    const m = u.match(/^(https?:\/\/[^\/?#]+(?:\/[^?#]*)?)([?#].*)?$/i); if (!m) return null;
+    let path = m[1], dropped = !!m[2];
+    if (/\/+$/.test(path)) { path = path.replace(/\/+$/, ''); dropped = true; }
+    const f = path.match(/^(https?:\/\/[^\/?#]+\/(?:[^?#]*\/)?)([A-Za-z0-9._-]+\.php)$/i);
+    return f ? { folder: f[1], file: f[2], url: f[1] + f[2], dropped: dropped } : null;
 }
 function _jsStrBody(s) { return JSON.stringify(String(s)).slice(1, -1); }   // for a value inside "..." in Code.gs
 function _psFrom() { return localStorage.getItem('otg_proxySecretFrom') || ''; }
@@ -2008,54 +2206,196 @@ function _psSet(v, from) {
     const ps = document.getElementById('ntfyProxySecret'); if (!ps) return;
     ps.value = v; saveInput(ps); _psSetFrom(from); proxySecretUpdateUI();
 }
+function _psNew(from) { localStorage.removeItem('otg_proxyFile'); _psSet(_newProxySecret(), from); }   // its file name is fixed at its first download
 function _psShow(id, on) { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; }
 function proxySecretInit() {
     const ps = document.getElementById('ntfyProxySecret'); if (!ps) return;
-    if (!ps.value) _psSet(_newProxySecret(), 'made');   // a rebuild in a fresh browser is caught by the choice panel
-    else proxySecretUpdateUI();                          // a saved secret is never changed here
+    const s = _setup(), from = _psFrom();
+    if (s === 'new' || s === 'saved') {   // nothing is made while unanswered or rebuilding
+        if (from === 'made') { localStorage.removeItem('otg_proxyFile'); _psSetFrom('page'); }   // an index__18_ secret made here: not in any file of this page's naming yet
+        if (!ps.value) _psNew('page');   // a saved secret is never changed here
+    }
+    proxySecretUpdateUI();
 }
-function proxySecretTyped(el) { saveInput(el); _psSetFrom('typed'); proxySecretUpdateUI(); }
+function proxySecretTyped(el) {
+    if (_staleTyping()) return;   // S246-07
+    saveInput(el); _psSetFrom('typed');
+    localStorage.removeItem('otg_proxyFile'); localStorage.removeItem('otg_proxyPrev');   // a typed secret belongs to the file at the Proxy URL
+    proxySecretUpdateUI();
+}
+function _psUrlProblem(url) {   // S246-02, S246-13: why the backend could not use this Proxy URL, or ''
+    url = String(url || '').trim(); if (!url) return '';
+    if (url.indexOf('%%') >= 0) return 'The ntfy Proxy URL contains "%%". The backend treats any address holding %% as not set and would send pushes direct, which free ntfy.sh blocks from Google. Remove the %%, then copy again.';
+    if (/[?#]/.test(url)) { const p = _proxyUrlParts(url); return 'The ntfy Proxy URL has a "?" or "#" part. The backend adds the push topic after the whole address, so the topic would be lost and every push through the proxy would fail. Change the Proxy URL to end in the .php file name' + (p ? ' (' + p.url + ')' : '') + ', then copy again.'; }
+    return '';
+}
+const _PS_PCT = 'The ntfy Proxy Secret contains "%%". The backend treats any secret holding %% as not set, so every push through the proxy would be refused. Remove the %% (a secret made by this page never contains one).';
+function _psProblem() {   // why the backend and the proxy file could not match, or ''
+    const url = document.getElementById('ntfyProxyUrl').value.trim(), v = document.getElementById('ntfyProxySecret').value.trim(), from = _psFrom(), file = localStorage.getItem('otg_proxyFile') || '';
+    if (v.indexOf('%%') >= 0) return _PS_PCT;
+    if (!url) return '';
+    if (!v) return 'The ntfy Proxy URL is set but the ntfy Proxy Secret is empty. Paste the secret from your current proxy file (it is also NTFY_PROXY_SECRET in your current Code.gs) before you copy the system code.';
+    if (from === 'rotate') return 'Download the new proxy file first (Step 1, the steps under ntfy Proxy Secret). Copying the system code now would give the backend a secret that no proxy file holds yet.';
+    if (from === 'page' && !file) return 'This proxy secret was made by this page and is not in any proxy file yet, but the ntfy Proxy URL is set. Download the proxy file (below), upload it, and change the Proxy URL to its address; or, if a proxy file is already in use at that address, paste its secret (NTFY_PROXY_SECRET in your current Code.gs) into the ntfy Proxy Secret box.';
+    if ((from === 'page' || from === 'rotated') && file) {
+        const p = _proxyUrlParts(url);
+        if (!p || p.file !== file) return 'This proxy secret was made by this page for the file ' + file + ', but the ntfy Proxy URL points to ' + (p ? p.file : 'an address with no .php file name') +
+            '. Either upload ' + file + ' and change the Proxy URL to its address, or, if the file at that address is the one in use, paste its secret (NTFY_PROXY_SECRET in your current Code.gs) into the ntfy Proxy Secret box.';
+    }
+    return '';
+}
+function _proxyDlPlan() {   // the file name a download gets, or why there can't be one
+    const url = document.getElementById('ntfyProxyUrl').value.trim(), from = _psFrom(), file = localStorage.getItem('otg_proxyFile') || '', p = _proxyUrlParts(url);
+    const bad = 'Your ntfy Proxy URL does not end in a .php file name, so this page cannot tell which file it means. Change the Proxy URL to the full address of your proxy file (it ends in .php, for example https://yoursite.com/proxy_ntfy.php), then download again. Nothing was downloaded or changed.';
+    if (from === 'rotate') { if (url && !p) return { err: bad }; return { name: _newProxyFileName(), p: p, fresh: true }; }
+    if ((from === 'page' || from === 'rotated') && file) return { name: file, p: p };
+    if (from === 'page') return { name: _newProxyFileName(), p: p, fresh: true };   // made here, not downloaded yet
+    if (p) return { name: p.file, p: p };   // a typed or saved secret: the file at the Proxy URL, with the same secret
+    if (url) return { err: bad };
+    return { name: file || _newProxyFileName(), p: null, fresh: !file };
+}
 function proxySecretUpdateUI() {
     const ps = document.getElementById('ntfyProxySecret'), sk = document.getElementById('secretKey'), url = document.getElementById('ntfyProxyUrl');
     if (!ps || !sk || !url) return;
     const v = ps.value.trim(), from = _psFrom();
-    _psShow('proxySecretSame', !!v && v === sk.value.trim());
-    _psShow('proxySecretChoose', from === 'made' && !!url.value.trim());
+    _psShow('proxySecretSame', !!v && v === sk.value.trim() && from !== 'rotate' && from !== 'rotated');
     _psShow('proxySecretSteps', from === 'rotate' || from === 'rotated');
-}
-function proxySecretPaste() { const ps = document.getElementById('ntfyProxySecret'); if (ps) { ps.focus(); ps.select(); } }
-function proxySecretUseMaster() {
-    const sk = document.getElementById('secretKey').value.trim();
-    if (!sk) { alert('The Secret Key (Master Key) box is empty.'); return; }
-    _psSet(sk, 'typed');
-}
-function proxySecretNewProxy() {
-    if (!confirm('Use the new secret this page made?\n\nPushes go through the proxy only once the proxy_ntfy.php downloaded from this page is on your web host. If a proxy file from an earlier set-up is already there, its secret will not match and every alarm push through it will fail.\n\nOK: I will upload the new proxy file.  Cancel: go back.')) return;
-    _psSetFrom('ok'); proxySecretUpdateUI();
+    _psShow('proxySecretCancelBtn', !!localStorage.getItem('otg_proxyPrev'));
+    const pr = from === 'rotate' ? '' : _psProblem(), n = document.getElementById('proxySecretNote');
+    _psShow('proxySecretMove', !!_setup() && !!url.value.trim() && !!v && v !== sk.value.trim() && from !== 'rotate' && from !== 'rotated' && !pr);   // R2: any install can move to its own file
+    const nt = pr || (from === 'rotate' ? '' : _psUrlProblem(url.value));   // S246-02: shown, but it does not hide the Move button
+    if (n) { n.textContent = nt; n.style.display = nt ? '' : 'none'; }
+    _psShow('proxySecretNoCancel', (from === 'rotate' || from === 'rotated') && !localStorage.getItem('otg_proxyPrev'));   // S246-11
+    const f = document.getElementById('proxyFileName');
+    if (f) { const pl = _proxyDlPlan(); f.textContent = !_setup() ? 'answer the question at the top of Step 1 first' : pl.err ? 'none yet: the Proxy URL does not end in a .php file name' : pl.name; }
 }
 function proxySecretMakeSeparate() {
-    if (!confirm('Make a new, separate proxy secret?\n\nThe backend (Code.gs) and the proxy file on your web host must then change together, or alarm pushes through the proxy will fail. Follow the steps that appear, in order.')) return;
-    _psSet(_newProxySecret(), 'rotate');
-    const st = document.getElementById('proxySecretSteps'); if (st && st.scrollIntoView) st.scrollIntoView({ block: 'center' });
+    const st = _tabStale(); if (st) { alert(st); return; }
+    const from0 = _psFrom(); if (from0 === 'rotate' || from0 === 'rotated') { alert('A change is already under way: finish it (the steps under ntfy Proxy Secret) or click "Cancel this change" first.'); return; }
+    if (_setup() === 'existing') {   // S246-01: Rebuilding must be complete first (otherwise COPY would later ask for the old secret over the new one)
+        const n = _setupNeeds();
+        if (n.length) { alert('Rebuilding: paste these from your current Code.gs first (Step 1, the panel at the top), then change the proxy secret:\n\n- ' + n.join('\n- ')); return; }
+        if (!_setupBlanksOk()) return;   // S247-01: the same "still blank" question COPY asks, before the rebuild counts as done
+    }
+    if (!confirm('Make a new, separate proxy secret?\n\nIt goes in a new proxy file with its own name, beside your current one. The backend (Code.gs) and the proxy file must then change together, or alarm pushes through the proxy will fail. Follow the steps that appear, in order. "Cancel this change" puts the old Proxy URL and secret back.')) return;
+    if (_setup() === 'existing') { localStorage.setItem('otg_setup', 'saved'); setupUpdateUI(); }   // S246-01: every value is pasted, so the rebuild is done
+    localStorage.setItem('otg_proxyPrev', JSON.stringify({ url: document.getElementById('ntfyProxyUrl').value, secret: document.getElementById('ntfyProxySecret').value, from: from0, file: localStorage.getItem('otg_proxyFile') || '' }));
+    _psNew('rotate');
+    const st2 = document.getElementById('proxySecretSteps'); if (st2 && st2.scrollIntoView) st2.scrollIntoView({ block: 'center' });
+}
+function proxySecretCancel() {   // N3
+    const st = _tabStale(); if (st) { alert(st); return; }
+    let prev = null; try { prev = JSON.parse(localStorage.getItem('otg_proxyPrev') || 'null'); } catch (e) { prev = null; }
+    if (!prev || typeof prev !== 'object') { alert('There is no change to cancel.'); return; }
+    const newFile = localStorage.getItem('otg_proxyFile') || '', done = _psFrom() === 'rotated';
+    if (!confirm('Cancel this change and put back the old ntfy Proxy URL and proxy secret?\n\n' +
+        (done ? 'If you have already pasted the new system code into Apps Script and saved it, then after this: copy the system code again, paste it, Save, and deploy a New version, so the backend uses the old file again. Delete ' + newFile + ' from your web host only after that.\n\n' : '') +
+        'OK: put the old values back.  Cancel: keep the change.')) return;
+    const u = document.getElementById('ntfyProxyUrl'), ps = document.getElementById('ntfyProxySecret');
+    u.value = String(prev.url || ''); saveInput(u);
+    ps.value = String(prev.secret || ''); saveInput(ps);
+    if (prev.from) _psSetFrom(String(prev.from)); else localStorage.removeItem('otg_proxySecretFrom');
+    if (prev.file) localStorage.setItem('otg_proxyFile', String(prev.file)); else localStorage.removeItem('otg_proxyFile');
+    localStorage.removeItem('otg_proxyPrev');
+    proxySecretUpdateUI();
 }
 function proxySecretStepsDone() {
+    const st = _tabStale(); if (st) { alert(st); return; }
     if (_psFrom() === 'rotate') { alert('Download the new proxy file first (step 1).'); return; }
-    _psSetFrom('ok'); proxySecretUpdateUI();
+    if (!confirm('Hide these steps?\n\nOnly when every step is done: the new system code is deployed, Diagnostics shows ntfy Push PASS via proxy, and the push from the phone test arrived. Keep the old proxy file until every installation that uses it has passed its own test.\n\nOK: hide the steps.  Cancel: keep them.')) return;
+    const u = _proxyUrlParts(document.getElementById('ntfyProxyUrl').value);
+    if (!localStorage.getItem('otg_proxyFile') && u) localStorage.setItem('otg_proxyFile', u.file);   // an index__18_ change
+    _psSetFrom('page'); localStorage.removeItem('otg_proxyPrev'); proxySecretUpdateUI();
 }
 /** Before the system code leaves the page: never hand out a backend whose proxy secret may not match its proxy file. */
 function proxySecretReadyForCode() {
-    const url = document.getElementById('ntfyProxyUrl').value.trim();
-    if (!url) return true;   // no proxy, nothing to mismatch
-    const v = document.getElementById('ntfyProxySecret').value.trim(), from = _psFrom();
-    let msg = '';
-    if (!v) msg = 'The ntfy Proxy URL is set but the ntfy Proxy Secret is empty. Enter the secret from your proxy file (Step 1) before you copy the system code.';
-    else if (from === 'made') msg = 'Choose first (Step 1, under ntfy Proxy Secret). This secret was made in this browser and a Proxy URL is set: if the proxy file at that address is from an earlier set-up, its secret will not match and alarm pushes through it will fail.';
-    else if (from === 'rotate') msg = 'Download the new proxy file first (Step 1, the steps under ntfy Proxy Secret). Copying the system code now would give the backend a secret that no proxy file holds yet.';
-    if (!msg) return true;
-    alert(msg);
-    gotoStep(1);
-    const ps = document.getElementById('ntfyProxySecret'); if (ps && ps.scrollIntoView) ps.scrollIntoView({ block: 'center' });
-    return false;
+    const url = document.getElementById('ntfyProxyUrl').value.trim(), from = _psFrom();
+    const msg = _psProblem() || _psUrlProblem(url);   // S246-02, S246-13
+    if (msg) {
+        alert(msg);
+        gotoStep(1);
+        const ps = document.getElementById('ntfyProxySecret'); if (ps && ps.scrollIntoView) ps.scrollIntoView({ block: 'center' });
+        return false;
+    }
+    if (url && from === 'rotated') {   // N3: an unfinished change is handed out only after asking
+        const file = localStorage.getItem('otg_proxyFile') || (_proxyUrlParts(url) || {}).file || 'the new proxy file';
+        return confirm('Your proxy secret change is not finished.\n\nIs ' + file + ' uploaded to your web host, and does\n' + url + '\nshow "Forbidden" when you open it in a browser?\n\nOK: yes, copy the system code.  Cancel: not yet (or click "Cancel this change" under ntfy Proxy Secret to go back to the old file).');
+    }
+    return true;
+}
+
+// ---- settings file (Russell, 14/12/2026): save and import every saved setting ----
+const _IMPORT_CODE = ['secretKey', 'workerKey', 'geminiKey', 'orsKey', 'textbeltKey', 'twilioSid', 'twilioToken', 'twilioFrom', 'burstKey', 'burstSecret', 'burstFrom', 'folderId', 'healthEmail', 'healthcheckUrl', 'ntfyServer', 'ntfyProxyUrl'];   // into Code.gs as they are
+const _IMPORT_PAGE = ['orgName', 'webAppUrl', 'w3wKey'];   // into Code.gs and the Monitor's HTML as they are
+function _boxLabel(id) { return String((document.querySelector('label[for="' + id + '"]') || {}).textContent || id).replace(/\s+/g, ' ').trim(); }
+const _SETTINGS_SKIP = ['otg_setup', 'otg_importedAt', 'otg_proxyPrev'];
+function _settingsKeep(k) { return /^otg_[A-Za-z0-9_]{1,40}$/.test(k) && _SETTINGS_SKIP.indexOf(k) < 0 && k.indexOf('otg_keyFrom_') !== 0; }
+function settingsSave() {
+    if (!_gate('the settings file')) return;
+    const f = _psFrom();
+    if (f === 'rotate' || f === 'rotated') { alert('Finish or cancel the proxy secret change first (the steps under ntfy Proxy Secret), then save the settings file. A file saved part way through a change would bring the change back half done.'); return; }
+    if (_setup() === 'existing' && _setupNeeds().length) { alert('Rebuilding: paste the keys and proxy from your current Code.gs first (Step 1, the panel at the top), so the file holds this installation\'s real values.'); return; }
+    if (!confirm('Save a settings file?\n\nIt holds every key and secret for this installation in plain text: the Master Key, the Worker Key, the proxy secret, and the SMS and other service keys. Anyone who has the file can run your system as an administrator.\n\n' +
+        'Keep it only somewhere secure that only you can open: for example an encrypted USB stick kept locked away, or the secure file storage of a password manager. Never keep it in email, chat, a shared or synced folder (OneDrive, Google Drive, Dropbox, iCloud) or on a shared computer.\n\n' +
+        'After saving, move it there straight away and delete it from your Downloads folder.\n\nSave it again after every change to keys, the proxy secret or the proxy file: an old file brings back old values.\n\nOK: save the file.  Cancel: do not save.')) return;
+    const settings = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (_settingsKeep(k)) settings[k] = localStorage.getItem(k); }
+    const org = document.getElementById('orgName').value.trim(), d = new Date(), pad = x => String(x).padStart(2, '0');
+    const json = JSON.stringify({ format: 'otg-factory-settings', version: 1, savedAt: d.toISOString(), factory: FACTORY_BUILD, organisation: org, settings: settings }, null, 2);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = (org || 'org').replace(/[^a-z0-9_-]/gi, '_') + '_factory_settings_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+    a.style.display = 'none'; document.body.appendChild(a); a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(a.href); }, 500);
+    alert('Saved ' + a.download + '.\n\nMove it now to your secure place, then delete it from your Downloads folder.');
+}
+function settingsImportPick() {
+    const st = _tabStale(); if (st) { alert(st); return; }
+    const i = document.getElementById('settingsFileInput'); if (i) { i.value = ''; i.click(); }
+}
+async function settingsImport(input) {
+    const st = _tabStale(); if (st) { alert(st); return; }
+    const file = input && input.files && input.files[0]; if (!file) return;
+    const no = why => alert(why + ' Nothing was changed.');
+    if (file.size > 8000000) return no('That file is too big to be a Factory settings file.');
+    let obj; try { obj = JSON.parse(await file.text()); } catch (e) { return no('That file is not a Factory settings file (it could not be read).'); }
+    if (!obj || obj.format !== 'otg-factory-settings' || !obj.settings || typeof obj.settings !== 'object') return no('That file is not a Factory settings file.');
+    const clean = {};
+    for (const k of Object.keys(obj.settings)) { const v = obj.settings[k]; if (_settingsKeep(k) && typeof v === 'string' && v.length <= 4000000) clean[k] = v; }
+    ['otg_theme_primary', 'otg_theme_accent'].forEach(k => { if (k in clean && !/^#[0-9a-f]{3,8}$/i.test(clean[k])) delete clean[k]; });
+    if ('otg_logoUrl' in clean && clean.otg_logoUrl && clean.otg_logoUrl.indexOf('data:image/') !== 0) delete clean.otg_logoUrl;
+    if (!(clean.otg_secretKey || '').trim() || !(clean.otg_workerKey || '').trim()) return no('That settings file has no Master Key or Worker Key, so it cannot rebuild an installation.');
+    if (clean.otg_proxySecretFrom === 'rotate' || clean.otg_proxySecretFrom === 'rotated') return no('That settings file was saved part way through a proxy secret change.');
+    if ((clean.otg_ntfyProxySecret || '').indexOf('%%') >= 0) return no('That settings file has a proxy secret containing "%%", which the backend treats as not set.');
+    const _bad = _IMPORT_CODE.filter(id => /["\\\r\n]|\$[$&`']/.test(clean['otg_' + id] || '')).concat(_IMPORT_PAGE.filter(id => /["\\<>\r\n]|\$[$&`']/.test(clean['otg_' + id] || '')));   // S246-05 ($$ $& $` $' are replacement patterns: they would change the value on its way into Code.gs or the Monitor)
+    if (_bad.length) return no('That settings file has a quotation mark, backslash, < or >, a line break, or $ followed by $, &, an apostrophe or a backtick in:' + _bad.map(_boxLabel).join(', ') + '. These go into the system code or the Monitor exactly as they are, where such characters could break or change them, so the file is not used.');
+    const when = obj.savedAt && !isNaN(new Date(obj.savedAt)) ? new Date(obj.savedAt).toLocaleString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'an unknown date';
+    const org = String(clean.otg_orgName || obj.organisation || '(no name)').slice(0, 80);
+    if (!confirm('Import the settings for "' + org + '" saved on ' + when + '?\n\n' +
+        (_setup() ? 'This replaces every setting saved in this browser.\n\n' : '') +
+        'The file must be the one saved after your last change. If keys, the proxy secret or the proxy file have changed since, its values are out of date: check the Secret Key (Master Key), Worker Key, ntfy Proxy URL and ntfy Proxy Secret against your current Code.gs before you copy the system code.\n\n' +
+        'OK: import and reload the page.  Cancel: change nothing.')) return;
+    const old = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf('otg_') === 0) old[k] = localStorage.getItem(k); }
+    try {
+        Object.keys(old).forEach(k => localStorage.removeItem(k));
+        for (const k of Object.keys(clean)) localStorage.setItem(k, clean[k]);
+        localStorage.setItem('otg_setup', 'saved');
+        localStorage.setItem('otg_importedAt', when);
+    } catch (e) {   // S246-06: put every earlier setting back
+        try {
+            const now = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf('otg_') === 0) now.push(k); }
+            now.forEach(k => localStorage.removeItem(k));
+            for (const k of Object.keys(old)) localStorage.setItem(k, old[k]);
+        } catch (e2) {}
+        return no('The import could not be finished: this browser has no room for that file. Your earlier settings were put back.');
+    }
+    location.reload();
+}
+function _importCheck() {   // once after an import, before the first copy or pack
+    const when = localStorage.getItem('otg_importedAt'); if (!when) return true;
+    if (!confirm('These settings were imported from a settings file saved on ' + when + '.\n\nBefore you use them, check that the Secret Key (Master Key), Worker Key, ntfy Proxy URL and ntfy Proxy Secret match your current Code.gs. A file saved before a later change holds the old values: a different Worker Key stops every phone, and a different proxy secret stops alarm pushes.\n\nOK: I have checked, they match.  Cancel: go back.')) return false;
+    localStorage.removeItem('otg_importedAt');
+    return true;
 }
 
 /**
@@ -2066,7 +2406,10 @@ function proxySecretReadyForCode() {
 function downloadProxyPhp() {
     const secret    = document.getElementById('ntfyProxySecret').value.trim();
     const ntfySrv   = (document.getElementById('ntfyServer').value.trim()) || 'https://ntfy.sh';
+    if (!_gate('the proxy file')) return;   // S244
     if (!secret) { alert('Enter a Proxy Secret before downloading.'); return; }
+    if (secret.indexOf('%%') >= 0) { alert(_PS_PCT); return; }   // S244 (N8)
+    const _plan = _proxyDlPlan(); if (_plan.err) { alert(_plan.err); return; }   // S244 (N4)
     // S241: this is proxy_ntfy__3_.php exactly (String.raw keeps its backslashes); only the two define values are filled in, and ' and \ in them are escaped.
     const _phpq = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     const _phpVals = { PROXY_SECRET: _phpq(secret), NTFY_SERVER: _phpq(ntfySrv) };
@@ -2222,22 +2565,28 @@ if ($err) {
 http_response_code($code);
 echo $response;
 `.replace(/@@(PROXY_SECRET|NTFY_SERVER)@@/g, (m, k) => _phpVals[k]);
-    const blob = new Blob([template], { type: 'application/octet-stream' });
+    // S244 (R2): a new file name is <organisation without vowels>-NTFY_proxy_<next number>.php, fixed for this secret at its first download;
+    // a typed or saved secret keeps the file name in its Proxy URL. After "Make a separate secret" the new file sits beside the old one and the Proxy URL moves to it.
+    const _name = _plan.name;
+    if (_plan.fresh) { localStorage.setItem('otg_proxyFile', _name); _proxyNumUsed(_name); }
+    const _org = String(document.getElementById('orgName').value || '').replace(/[^\p{L}\p{N} ]/gu, '').replace(/ +/g, ' ').trim().slice(0, 80);
+    const _php = template.replace(/^<\?php\n/, '<?php\n// Organisation: ' + (_org || '(no name set)') + '\n');   // one line, so files can be told apart on the host
+    const blob = new Blob([_php], { type: 'application/octet-stream' });
     const a    = document.createElement('a');
     a.href     = URL.createObjectURL(blob);
-    // S242: the file name is the one in the Proxy URL (proxy_ntfy.php if none). After "Make a separate secret" it is the
-    // other name, so the new file sits beside the old one until the redeployed backend has passed System Diagnostics.
-    const _urlEl = document.getElementById('ntfyProxyUrl'), _url = _urlEl.value.trim(), _from = _psFrom();
-    const _m = _url.match(/^(https?:\/\/[^?#]*\/)([A-Za-z0-9._-]+\.php)$/i);
-    let _name = _m ? _m[2] : 'proxy_ntfy.php', _note = '';
-    if (_from === 'rotate' && _url) {
-        _name = (_m && _m[2].toLowerCase() === 'proxy_ntfy.php') ? 'proxy_ntfy_2.php' : 'proxy_ntfy.php';
-        if (_m) { _urlEl.value = _m[1] + _name; saveInput(_urlEl);
-                  _note = 'Downloaded ' + _name + '. The ntfy Proxy URL box now says:\n' + _urlEl.value + '\n\nUpload the file there, beside your current proxy file (do not replace or delete that yet), before you copy the system code. The steps under ntfy Proxy Secret give the full order.'; }
-        else _note = 'Downloaded ' + _name + '. Your Proxy URL does not end in a .php file name, so it was not changed: set it to the address of the new file by hand before you copy the system code.';
-    }
-    if (_from === 'rotate') _psSetFrom('rotated');
-    else if (_from === 'made' && !_url) _psSetFrom('ok');
+    const _urlEl = document.getElementById('ntfyProxyUrl'), _from = _psFrom();
+    let _note = '';
+    if (_from === 'rotate') {
+        if (_plan.p) {
+            _urlEl.value = _plan.p.folder + _name; saveInput(_urlEl); _psSetFrom('rotated');
+            _note = 'Downloaded ' + _name + '.\n\nThe ntfy Proxy URL box now says:\n' + _urlEl.value +
+                (_plan.p.dropped ? '\n(The "/" or "?..." at the end of your old address is left off: the new file does not need it.)' : '') +
+                '\n\n' + _PS_CLASH + '\n\nUpload the file, under exactly this name, to the same folder as your current proxy file. Do not replace or delete the current file yet. Then follow the steps under ntfy Proxy Secret, in order.';
+        } else {   // no Proxy URL: nothing in use to keep working
+            _psSetFrom('page'); localStorage.removeItem('otg_proxyPrev');
+            _note = 'Downloaded ' + _name + '.\n\n' + _PS_CLASH + '\n\nUpload it under exactly this name, then put its address in the ntfy Proxy URL box.';
+        }
+    } else if (_plan.fresh) _note = 'Downloaded ' + _name + '.\n\n' + _PS_CLASH + '\n\nUpload it under exactly this name, then put its address in the ntfy Proxy URL box.';
     proxySecretUpdateUI();
     a.download = _name;
     a.click();
