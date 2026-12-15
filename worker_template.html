@@ -763,6 +763,14 @@ body { background-color: #0f172a; }
 .s250-more { flex-basis: 100%; font-size: 0.75rem; color: #334155; }
 #siteInfoContent button.bg-gray-700 { background: #ffffff; border: 1px solid #94a3b8; color: #334155; }
 /* S250 END */
+/* S252 BEGIN (the "Somewhere else" sheet's GPS button) - the address box and the GPS button share a row (Tailwind "flex gap-2", as
+   the Add a place box); the box takes the room left. The button greys while it works. "Looking up..." and the success line are a
+   .s252-note span inside #elseMsg (neutral #334155); #elseMsg itself never gets a class from S252, and any later write to it by
+   _s231SheetOpen (textContent) replaces the span, so its red "GPS could not find you" line is red at once (S252 prompt A3c). */
+#elseAddr { flex: 1 1 0%; min-width: 0; }
+#elseGps:disabled { color: #475569; cursor: default; }
+#elseMsg .s252-note { color: #334155; }
+/* S252 END */
 </style>
 <style id="otgTailwind">
 /* OTG-TAILWIND-BEGIN 3.4.17 */
@@ -823,7 +831,10 @@ body { background-color: #0f172a; }
    <label for="elseName" class="s231-lbl">Where are you? (optional)</label>
    <input id="elseName" type="text" maxlength="60" autocomplete="off" placeholder="For example, a client's home" oninput="_s231SaveEnable()">
    <label for="elseAddr" class="s231-lbl">Address - needed if GPS can't find you</label>
-   <input id="elseAddr" type="text" maxlength="120" autocomplete="off" placeholder="Street and town">
+   <div class="flex gap-2"><!-- S252: the GPS button beside the address (tap to fill; _s252ElseGps) -->
+    <input id="elseAddr" type="text" maxlength="120" autocomplete="off" placeholder="Street and town">
+    <button type="button" id="elseGps" onclick="_s252ElseGps()" class="min-h-[44px] px-3 rounded-xl text-sm font-semibold shrink-0 flex items-center gap-1 box-btn-plain" aria-label="Fill the address from GPS"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>GPS</button>
+   </div>
    <div id="elseMsg" class="s231-msg s231-hide" role="status" aria-live="polite"></div>
    <label class="s231-check"><input id="elseSave" type="checkbox" disabled><span>Save this place for next time</span></label>
    <div class="st-btns">
@@ -1157,7 +1168,7 @@ body { background-color: #0f172a; }
   <div class="min-w-0">
    <h1 class="text-[15px] font-semibold leading-tight truncate text-slate-900"><span id="headerOrgName">OTG</span></h1>
    <p id="headerGreeting" class="text-[13px] leading-tight truncate text-slate-600">Kia ora</p>
-   <span id="headerBuild" class="hidden">worker__56_</span>
+   <span id="headerBuild" class="hidden">worker__57_</span>
   </div>
  </div>
  <div class="flex items-center gap-0.5 flex-shrink-0">
@@ -1784,7 +1795,7 @@ body { background-color: #0f172a; }
  <div class="flex-1">
  <div class="st-clabel">App version</div>
  <div id="appVersion" class="text-sm font-mono text-blue-400">—</div>
- <div id="appBuild" class="text-xs font-mono text-gray-400">worker__56_</div>
+ <div id="appBuild" class="text-xs font-mono text-gray-400">worker__57_</div>
  <div id="swBuild" class="text-xs font-mono text-gray-400" title="The app build held by the service worker">sw: checking</div>
  </div>
  <div class="flex-1">
@@ -2484,7 +2495,7 @@ const RISK_WELFARE_MAP = {
 //           otg- plus 24 random characters (made on the phone, 96 bits, never Math.random), and "Share it with my contact" sends
 //           the name and the steps through the share sheet (or copies them). A box that already has a topic is never replaced.
 // =============================================================================
-const WORKER_BUILD = 'worker__56_';
+const WORKER_BUILD = 'worker__57_';
 
 const CONFIG = {
  url: '',
@@ -11231,6 +11242,71 @@ function _s230BootWords(err) {
   } catch (_) { return { main: 'The app could not start. Tap Retry.', detail: '' }; }
 }
 /* S230 END */
+
+/* S252 BEGIN (the "Somewhere else" sheet's GPS button; design note of 16 Dec, S252 prompt A1 to A6) - tap to fill the address.
+   The position comes from _acquireStartFix with startVisit's on-site limits (30 s warm, 15 s browser, 150 m: a rough fix or one with
+   no accuracy counts as none), so there is no new GPS code; its _noteFix records the fix as the warm-up does. Then one Nominatim
+   reverse lookup (as getGpsAddress and _geocodeStartAddress) under one abort timer of 8 s, cleared in the finally.
+   Writes only #elseAddr, #elseMsg and the button's disabled state: never state, never a save, never a post, never coordinates.
+   The answer is used only while the sheet is open on the same opening (_s231Prev is a new object at each opening) and only if the
+   box is empty or still holds what it held at the tap. The button is re-enabled in the finally whatever happened.
+   Waits: the fix up to 5 s (hard stop 7 s), then the lookup up to 8 s - the button can be busy about 15 s at worst. */
+/** A looked-up address cut to the box's 120: at the last comma within 120, else at the last space, never mid-word; '' if nothing is
+    left (the caller treats '' as a failure). Pure; never throws. */
+function _s252TrimAddr(s) {
+  try {
+    const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    if (t.length <= 120) return t;
+    const head = t.slice(0, 121);
+    let cut = head.lastIndexOf(',');
+    if (cut < 1) cut = head.lastIndexOf(' ');
+    return cut > 0 ? t.slice(0, cut).replace(/[\s,]+$/, '') : '';
+  } catch (_) { return ''; }
+}
+async function _s252ElseGps() {
+  const sh = document.getElementById('elseSheet'), box = document.getElementById('elseAddr');
+  const msg = document.getElementById('elseMsg'), btn = document.getElementById('elseGps');
+  if (!sh || !box || !msg || !btn || btn.disabled || !sh.classList.contains('open')) return;
+  const opening = _s231Prev, before = box.value;
+  const live = () => sh.classList.contains('open') && _s231Prev === opening;
+  const say = (text, neutral) => {
+    msg.textContent = '';
+    if (neutral) { const n = document.createElement('span'); n.className = 's252-note'; n.textContent = text; msg.appendChild(n); }
+    else msg.textContent = text;
+    msg.classList.remove('s231-hide');
+  };
+  let timer = null, settled = false;
+  btn.disabled = true;
+  try {
+    say('Looking up your address...', true);
+    const f = await _acquireStartFix({ warmMaxAgeMs: 30000, browserMaxAgeMs: 15000, maxAccM: START_FIX_MAX_ACC_M });
+    if (!live()) return;
+    if (!f || !_isValidGPS(f.gps)) throw new Error('no fix');
+    const p = f.gps.split(',');
+    const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    const data = await new Promise((resolve, reject) => {
+      timer = setTimeout(() => { try { if (ctl) ctl.abort(); } catch (_) {} reject(new Error('timeout')); }, 8000);
+      fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat=' + p[0] + '&lon=' + p[1],
+        { headers: { 'Accept-Language': 'en' }, signal: ctl ? ctl.signal : undefined })
+        .then(r => { if (!r.ok) throw new Error('lookup ' + r.status); return r.json(); }).then(resolve, reject);
+    });
+    if (!live()) return;
+    const addr = _s252TrimAddr(data && typeof data.display_name === 'string' ? data.display_name : '');
+    if (!addr) throw new Error('no address');
+    if (box.value === before || !box.value.trim()) {
+      box.value = addr;
+      say('Check this is the right address - you can edit it.', true);
+    } else { msg.textContent = ''; msg.classList.add('s231-hide'); }   // typed after the tap: the worker's words win
+    settled = true;
+  } catch (_) {
+    if (live()) { say('Could not find an address here - type it, or step outside and tap GPS again', false); settled = true; }
+  } finally {
+    if (timer) clearTimeout(timer);
+    btn.disabled = false;
+    if (!settled && msg.querySelector('.s252-note')) { msg.textContent = ''; msg.classList.add('s231-hide'); }   // stale: never left showing
+  }
+}
+/* S252 END */
 
 // ============================================================================
 // Y5 (build __17_): ONE-TAP DIAGNOSTICS REPORT - copy it or share it (email, messages, notes)
