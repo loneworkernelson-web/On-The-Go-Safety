@@ -767,10 +767,32 @@ body { background-color: #0f172a; }
    the Add a place box); the box takes the room left. The button greys while it works. "Looking up..." and the success line are a
    .s252-note span inside #elseMsg (neutral #334155); #elseMsg itself never gets a class from S252, and any later write to it by
    _s231SheetOpen (textContent) replaces the span, so its red "GPS could not find you" line is red at once (S252 prompt A3c). */
-#elseAddr { flex: 1 1 0%; min-width: 0; }
 #elseGps:disabled { color: #475569; cursor: default; }
 #elseMsg .s252-note { color: #334155; }
 /* S252 END */
+/* S257 BEGIN (fix build __58_) - S253-N2: the GPS button has its own full-width row under the address box, so the box has the card's
+   full width (the same <input>, maxlength 120; the S252 row and its #elseAddr flex rule are gone). S251-1: for 600 ms after "Change"
+   the home list area (list, Add a place, the mode switch) and the "Somewhere else" dock take no taps (html[data-s257-settle], set and cleared by _s257Settle), so the second tap
+   of a double tap lands on nothing. S251-2: the Grace time (i) comes before the label, 8 px from the next control on its left (Report
+   "No", Travel only), with the label text between it and Usual | None (it was 4 px from Usual); its margins keep the row as wide
+   as before, so Report and Grace time still share one line at 360 px. S251-3: while a start waits for its fix
+   (#btnStart[data-starting], set by startVisit) "Change" shows greyed; it already refuses the tap. Own rules keyed on ids and s257-
+   names; no Tailwind order relied on. */
+#elseGps { width: 100%; justify-content: center; margin-top: 0.5rem; }
+html[data-s257-settle] #mainPage .content-area, html[data-s257-settle] #elseDock { pointer-events: none; }
+#graceRow .s250-info { margin: 0 -0.25rem 0 -0.125rem; }
+html:has(#btnStart[data-starting]) .s250-change { color: #475569; background: #e2e8f0; border-color: #cbd5e1; cursor: default; }
+/* S257 END */
+/* S260 BEGIN (build __59_) - item 1: the "Somewhere else" address box is a <textarea> that grows with its text (field-sizing:
+   content) from one line (48 px, as the old <input>) to four (118 px), then scrolls; rows="2" is the fallback where field-sizing is
+   not supported. The look is the S231 input rule's (border, radius, padding, 16 px text, colours, focus outline). Own rules keyed on
+   the id; no Tailwind order relied on. */
+.s231-sheet textarea#elseAddr { display: block; width: 100%; min-height: 48px; max-height: calc(6rem + 1.25rem + 2px); border: 1px solid #64748b;
+  border-radius: 0.75rem; padding: 0.625rem 0.75rem; font: inherit; font-size: 1rem; line-height: 1.5rem; color: #0f172a;
+  background: #ffffff; resize: none; overflow-y: auto; field-sizing: content; }
+.s231-sheet textarea#elseAddr::placeholder { color: #64748b; }
+.s231-sheet textarea#elseAddr:focus { outline: 2px solid #0f172a; outline-offset: 1px; }
+/* S260 END */
 </style>
 <style id="otgTailwind">
 /* OTG-TAILWIND-BEGIN 3.4.17 */
@@ -831,10 +853,12 @@ body { background-color: #0f172a; }
    <label for="elseName" class="s231-lbl">Where are you? (optional)</label>
    <input id="elseName" type="text" maxlength="60" autocomplete="off" placeholder="For example, a client's home" oninput="_s231SaveEnable()">
    <label for="elseAddr" class="s231-lbl">Address - needed if GPS can't find you</label>
-   <div class="flex gap-2"><!-- S252: the GPS button beside the address (tap to fill; _s252ElseGps) -->
-    <input id="elseAddr" type="text" maxlength="120" autocomplete="off" placeholder="Street and town">
-    <button type="button" id="elseGps" onclick="_s252ElseGps()" class="min-h-[44px] px-3 rounded-xl text-sm font-semibold shrink-0 flex items-center gap-1 box-btn-plain" aria-label="Fill the address from GPS"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>GPS</button>
-   </div>
+   <!-- S260 (item 1): the address box wraps onto more lines (1 to 4 at 360 px) so the whole address shows. Same id, maxlength 120;
+        Enter closes the keyboard and adds no line break; a pasted line break becomes a space (_s260WireElseAddr). It reads as
+        one line to a screen reader, as the old <input> did (aria-multiline false). rows="2" where field-sizing is not supported. -->
+   <textarea id="elseAddr" rows="2" maxlength="120" autocomplete="off" placeholder="Street and town" aria-multiline="false"></textarea>
+   <!-- S257 (S253-N2): the GPS button has its own full-width row under the box (tap to fill; _s252ElseGps) -->
+   <button type="button" id="elseGps" onclick="_s252ElseGps()" class="min-h-[44px] px-3 rounded-xl text-sm font-semibold shrink-0 flex items-center gap-1 box-btn-plain" aria-label="Fill the address from GPS"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>GPS</button>
    <div id="elseMsg" class="s231-msg s231-hide" role="status" aria-live="polite"></div>
    <label class="s231-check"><input id="elseSave" type="checkbox" disabled><span>Save this place for next time</span></label>
    <div class="st-btns">
@@ -1168,7 +1192,7 @@ body { background-color: #0f172a; }
   <div class="min-w-0">
    <h1 class="text-[15px] font-semibold leading-tight truncate text-slate-900"><span id="headerOrgName">OTG</span></h1>
    <p id="headerGreeting" class="text-[13px] leading-tight truncate text-slate-600">Kia ora</p>
-   <span id="headerBuild" class="hidden">worker__57_</span>
+   <span id="headerBuild" class="hidden">worker__59_</span>
   </div>
  </div>
  <div class="flex items-center gap-0.5 flex-shrink-0">
@@ -1348,10 +1372,11 @@ body { background-color: #0f172a; }
     <input type="checkbox" id="chkTravelNoReport" class="hidden" onchange="toggleTravelNoReport(this.checked)" aria-label="No report required for this trip">
    </div>
    <div id="graceRow" class="s250-grp">
-    <span id="lblHighRisk" class="s250-lbl">Grace time</span>
+    <!-- S257 (S251-2): the (i) before the label, away from Usual | None -->
     <button type="button" id="btnNoGraceInfo" class="s250-info" aria-label="About Grace time"
      aria-expanded="false" aria-controls="noGraceMore"
      onclick="this.setAttribute('aria-expanded', String(!document.getElementById('noGraceMore').classList.toggle('hidden')))">&#9432;</button>
+    <span id="lblHighRisk" class="s250-lbl">Grace time</span>
     <div class="s250-seg" role="radiogroup" aria-labelledby="lblHighRisk">
      <button type="button" role="radio" id="btnGraceUsual" class="s250-opt" aria-checked="true" onclick="_s250Pick('grace', false)" onkeydown="_s250Key(event, 'grace')">Usual</button>
      <button type="button" role="radio" id="btnGraceNone" class="s250-opt s250-none" aria-checked="false" tabindex="-1" onclick="_s250Pick('grace', true)" onkeydown="_s250Key(event, 'grace')">None</button>
@@ -1795,7 +1820,7 @@ body { background-color: #0f172a; }
  <div class="flex-1">
  <div class="st-clabel">App version</div>
  <div id="appVersion" class="text-sm font-mono text-blue-400">—</div>
- <div id="appBuild" class="text-xs font-mono text-gray-400">worker__57_</div>
+ <div id="appBuild" class="text-xs font-mono text-gray-400">worker__59_</div>
  <div id="swBuild" class="text-xs font-mono text-gray-400" title="The app build held by the service worker">sw: checking</div>
  </div>
  <div class="flex-1">
@@ -2495,7 +2520,7 @@ const RISK_WELFARE_MAP = {
 //           otg- plus 24 random characters (made on the phone, 96 bits, never Math.random), and "Share it with my contact" sends
 //           the name and the steps through the share sheet (or copies them). A box that already has a topic is never replaced.
 // =============================================================================
-const WORKER_BUILD = 'worker__57_';
+const WORKER_BUILD = 'worker__59_';
 
 const CONFIG = {
  url: '',
@@ -3942,6 +3967,7 @@ function submitReport() {
 
  if (typeof updateArrivedButtonState === 'function') updateArrivedButtonState();
  if (_hadActiveVisit) {
+ try { _s257HomeTop(); } catch (_) {}   // S257 (Russell, S249): the home page shows its top after a visit
  announce(_concludedIsTravel ? 'Travel concluded.' : 'Visit concluded.');
  isSubmitting = false;
  showToast('✅ Safety Session Completed');
@@ -5726,6 +5752,7 @@ function directDepart() {
  saveState();
  navigate('main');
  renderLocations();
+ try { _s257HomeTop(); } catch (_) {}   // S257 (Russell, S249): the home page shows its top after a visit
  announce(_concludedIsTravel ? 'Travel concluded.' : 'Visit concluded.');
  showToast('✅ Visit ended — departure recorded.');
 }
@@ -7267,9 +7294,10 @@ function toggleHighRiskUI() {
  if (!checkbox) return;
  
  if (checkbox.checked) {
- showToast('⚡ No grace time ON - contacts alerted the minute you\'re late');   // S163-D2
+ showToast('Contacts alerted the minute you\'re late');   // S163-D2; S260 (S251-6): the words of Grace time: None
  } else {
- showToast('✅ No grace time OFF');
+ const _m = _s260GraceMins();   // S260 (S251-6): the overdue alarm's figure
+ showToast('Contacts alerted ' + _m + (_m === 1 ? ' minute' : ' minutes') + ' after you become overdue');
  }
  
  // Store preference
@@ -7640,6 +7668,7 @@ function _s250ChangePlace() {
  renderLocations();
  updateArrivedButtonState();
  saveState();
+ _s257Settle();   // S257 (S251-1)
 }
 /* S250 (C4): the two-sided choices. Each is drawn from its input only, so the picture, what a screen reader hears and the input agree.
    [input, side that means checked, side that means unchecked] */
@@ -10661,18 +10690,22 @@ async function _w36SwCheck() {
     else {
       const urls = [new URL('./index.html', location.href).href, new URL('./', location.href).href];
       const keys = (await caches.keys()).filter(k => String(k).indexOf('otg-safety--') === 0).sort().reverse();
-      let hit = null, name = '';
+      let hit = null, name = '', at = -1, dir;   // S260 (item 3): dir = the stored copy of the folder address ./ in the same cache (null: none)
       for (const k of keys) {
         const c = await caches.open(k);
-        for (const u of urls) { const r = await c.match(u); if (r) { hit = r; name = k; break; } }
-        if (hit) break;
+        for (let i = 0; i < urls.length; i++) { const r = await c.match(urls[i]); if (r) { hit = r; name = k; at = i; break; } }
+        if (hit) { if (at === 0) dir = (await c.match(urls[1])) || null; break; }
       }
       if (!hit) info = 'no stored copy of the app found';
       else {
-        const m = /const\s+WORKER_BUILD\s*=\s*'([^']+)'/.exec(await hit.text());
-        const b = m ? m[1] : 'unknown (older than __15_)';
+        const bOf = async r => { const m = /const\s+WORKER_BUILD\s*=\s*'([^']+)'/.exec(await r.text()); return m ? m[1] : 'unknown (older than __15_)'; };
+        const b = await bOf(hit);
         const ver = String(name).split('--').pop();
         info = b + (b === WORKER_BUILD ? ' (matches this app)' : ' (DIFFERS - this app is ' + WORKER_BUILD + ')') + (ver ? ', cache ' + ver : '');
+        // S260 (item 3): the home-screen icon can open the folder address ./, a separate stored copy (Cache Storage only, no network)
+        if (at === 1) info += '; ./index.html is not stored';
+        else if (dir === null) info += '; the folder address ./ is not stored';
+        else if (dir) { const d = await bOf(dir); if (d !== b) info += '; the folder address ./ holds ' + d + (d === WORKER_BUILD ? '' : ' (DIFFERS)'); }
       }
     }
   } catch (e) { info = 'check failed: ' + String((e && e.message) || e).slice(0, 80); }
@@ -11255,7 +11288,7 @@ function _s230BootWords(err) {
     left (the caller treats '' as a failure). Pure; never throws. */
 function _s252TrimAddr(s) {
   try {
-    const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/^[\s,]+/, '');   // S257 (S253-N3): never a leading comma
     if (t.length <= 120) return t;
     const head = t.slice(0, 121);
     let cut = head.lastIndexOf(',');
@@ -11307,6 +11340,69 @@ async function _s252ElseGps() {
   }
 }
 /* S252 END */
+
+/* S257 BEGIN (fix build __58_). Two small helpers; neither posts, saves or writes state.
+   _s257Settle (S251-1): after "Change" the banner closes and a list row moves up under the finger, so the second tap of a double tap
+   opened that row's place info box (or "Add a place"). For 600 ms the home list area and the dock take no taps or scrolls (CSS on
+   html[data-s257-settle]). One timer,
+   restarted by a new Change; a reload starts without the mark.
+   _s257HomeTop (Russell, S249): when a visit or trip ends (submitReport's visit branch, directDepart), every part of the home page that
+   scrolls goes back to its top. The alarm-clear routes to home (iamSafe, _evaluateDecoyPin) are on the forbidden list and are not
+   changed, so after an alarm the home page keeps where it was. */
+let _s257SettleTimer = null;
+function _s257Settle() {
+  try {
+    const d = document.documentElement;
+    d.setAttribute('data-s257-settle', '1');
+    if (_s257SettleTimer) clearTimeout(_s257SettleTimer);
+    _s257SettleTimer = setTimeout(() => { _s257SettleTimer = null; try { d.removeAttribute('data-s257-settle'); } catch (_) {} }, 600);
+  } catch (_) {}
+}
+function _s257HomeTop() {
+  const p = document.getElementById('mainPage');
+  if (!p) return;
+  [p].concat(Array.from(p.querySelectorAll('*'))).forEach(el => {
+    if (el.scrollTop > 0) { const o = getComputedStyle(el).overflowY; if (o === 'auto' || o === 'scroll') el.scrollTop = 0; }
+  });
+  if (window.scrollY) window.scrollTo(0, 0);
+}
+/* S257 END */
+
+/* S260 BEGIN (build __59_). Neither helper posts, saves or writes state.
+   Item 1: the "Somewhere else" address box (#elseAddr, now a <textarea>). Enter closes the keyboard and adds no line break: Enter
+   in a text area, on a hardware or a phone keyboard, arrives as beforeinput insertLineBreak / insertParagraph, which is refused (no
+   keydown listener: the app keeps none of its own, s105 V3). Any line break that still arrives (paste, drop, autofill) becomes
+   a space at once, so the text keeps its length and the caret stays where it was. The S231 sheet functions and _s252ElseGps read
+   and write .value as before; _s231SheetDone already turns any white space run into one space.
+   Item 2 (S251-6): the Grace time Usual toast gives the grace figure the overdue alarm uses (CONFIG.escalationMinutes || 15). */
+function _s260AddrNoBreaks(el) {
+  try {
+    const v = el.value;
+    if (!/[\r\n]/.test(v)) return false;
+    const a = el.selectionStart, b = el.selectionEnd;
+    el.value = v.replace(/[\r\n]/g, ' ');
+    try { el.setSelectionRange(a, b); } catch (_) {}
+    return true;
+  } catch (_) { return false; }
+}
+function _s260WireElseAddr() {
+  const a = document.getElementById('elseAddr');
+  if (!a || a.dataset.s260) return;
+  a.dataset.s260 = '1';
+  const close = e => { e.preventDefault(); try { a.blur(); } catch (_) {} };
+  a.addEventListener('beforeinput', e => { if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') close(e); });
+  a.addEventListener('input', () => { _s260AddrNoBreaks(a); });
+}
+try { _s260WireElseAddr(); } catch (_) {}
+/** The Usual grace figure in whole minutes: the overdue alarm's own CONFIG.escalationMinutes || 15, rounded down; 15 when that is
+    not a number of 1 or more (the server's rule for an unreadable figure). Pure; never throws. */
+function _s260GraceMins() {
+  try {
+    const n = Number((typeof CONFIG !== 'undefined' && CONFIG && CONFIG.escalationMinutes) || 15);
+    return (isFinite(n) && n >= 1) ? Math.floor(n) : 15;
+  } catch (_) { return 15; }
+}
+/* S260 END */
 
 // ============================================================================
 // Y5 (build __17_): ONE-TAP DIAGNOSTICS REPORT - copy it or share it (email, messages, notes)
