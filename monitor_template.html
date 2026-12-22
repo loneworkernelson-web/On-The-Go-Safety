@@ -7,7 +7,7 @@
     <link rel="icon" href="%%LOGO_URL%%">
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
@@ -97,13 +97,154 @@
                  font-weight: 700; z-index: 9000; transition: opacity 0.4s;
                  pointer-events: none; white-space: nowrap; }
         #toast.hidden { opacity: 0; }
+
+        /* ── __22_ BEGIN - the worker app's look (worker __59_: S223 to S250). Light ground, white cards, dark slate text and buttons,
+           Inter, sentence case. Colour is kept for status only: purple alarm, red overdue, amber quiet phone, green on site, blue trip.
+           The organisation's colour is a band across the top, never behind words, so any brand colour stays readable (S152-D07).
+           The page's script is byte-identical to __21_: it still writes its own class names, and the rules below give those names a
+           light look by id. No rule here sets display on anything the script shows or hides. The full-screen alarm is unchanged. */
+        body { background-color: #f5f6f8; color: #0f172a; }
+        .hidden { display: none !important; }
+        .grid-area { padding: 1.25rem 1.25rem 2.75rem; }
+        .log-area { background-color: #ffffff; border-left: 1px solid #e3e6ea; padding-bottom: 1.75rem; }
+        :where(button, a[href]) { transition: opacity 80ms; }
+        :where(button, a[href]):active:not(:disabled) { opacity: 0.7; }
+        :where(button, a[href], input, select, textarea):focus-visible { outline: 2px solid #0f172a; outline-offset: 2px; }
+        #fullScreenAlert button:focus-visible, #fullScreenAlert a:focus-visible { outline-color: #ffffff; }
+
+        /* top bar */
+        .mn-band { height: 5px; flex-shrink: 0; background-color: var(--brand-primary); }
+        .mn-head { background: #f5f6f8; border-bottom: 1px solid #e3e6ea; padding: 0.625rem 1.25rem; gap: 0.625rem 1rem; }
+        .mn-logo { width: 40px; height: 40px; border-radius: 0.75rem; border: 1px solid #e2e8f0; background: #ffffff; overflow: hidden; flex-shrink: 0; }
+        .mn-logo img { width: 100%; height: 100%; object-fit: contain; }
+        .mn-org { font-size: 0.9375rem; font-weight: 600; line-height: 1.25; color: #0f172a; white-space: nowrap; }
+        .mn-sub { font-size: 0.8125rem; line-height: 1.25; color: #475569; display: flex; gap: 0.5rem; white-space: nowrap; }
+        .mn-head #serverStatus { color: #475569; font-weight: 600; }
+        .mn-head #connectionStatus { white-space: nowrap; }
+        .mn-head #connectionStatus.text-orange-500 { color: #9a3412; }
+        .mn-head #connectionStatus.text-green-500 { color: #166534; }
+        .mn-counts { display: flex; gap: 0.375rem; }
+        .mn-count { display: flex; align-items: center; gap: 0.375rem; height: 34px; padding: 0 0.75rem; border-radius: 9999px; background: #ffffff; border: 1px solid #e3e6ea; font-size: 0.8125rem; color: #334155; white-space: nowrap; }
+        .mn-count b { font-size: 0.9375rem; font-weight: 700; color: #0f172a; }
+        .mn-dot { width: 9px; height: 9px; border-radius: 50%; }
+        .mn-btn { display: inline-flex; align-items: center; gap: 0.375rem; height: 40px; padding: 0 0.875rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+        .mn-btn:hover { background: #f8fafc; }
+        .mn-btn svg, .mn-main svg { flex-shrink: 0; }
+        .mn-btn #audioStatus.text-red-500 { color: #b91c1c; }
+        .mn-btn #audioStatus.text-green-400 { color: #166534; }
+        #audioIcon { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+        #btnAudioToggle:has(#audioStatus.text-red-500) { background: #fff6e5; border-color: #e2a845; }   /* sound not armed yet: amber until it is */
+        .mn-main { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; background: #0f172a; color: #ffffff; border: 1px solid #0f172a; font-weight: 600; font-size: 0.9375rem; border-radius: 0.875rem; padding: 0 1rem; min-height: 48px; }
+        .mn-main:hover { background: #1e293b; }
+        .mn-main:disabled { background: #e2e8f0; border-color: #cbd5e1; color: #475569; cursor: not-allowed; }
+        .mn-head .mn-main { min-height: 40px; font-size: 0.875rem; border-radius: 0.75rem; }
+        .mn-plain { background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; font-weight: 600; font-size: 0.9375rem; border-radius: 0.875rem; padding: 0 1rem; min-height: 48px; }
+        .mn-plain:hover { background: #f8fafc; }
+        .mn-danger { background: #b91c1c; color: #ffffff; border: 1px solid #b91c1c; font-weight: 600; font-size: 0.9375rem; border-radius: 0.875rem; padding: 0 1rem; min-height: 48px; }
+        .mn-seg { display: flex; gap: 3px; padding: 3px; border-radius: 0.875rem; background: #e2e8f0; }
+        /* the script swaps these buttons' class text between a "chosen" set and a plain set; both are answered here by id */
+        #btnFilterActive, #btnFilterAll, #btnGrid, #btnMap { height: 34px; padding: 0 0.875rem; border-radius: 0.6875rem; background: transparent; color: #334155; font-size: 0.875rem; font-weight: 500; box-shadow: none; }
+        #btnFilterActive.btn-brand, #btnFilterAll.btn-brand, #btnGrid.bg-gray-600, #btnMap.bg-gray-600 { background: #ffffff; color: #0f172a; font-weight: 600; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18); }
+        .mn-search { height: 40px; width: 9.5rem; padding: 0 0.75rem 0 2.125rem; border-radius: 0.75rem; border: 1px solid #cbd5e1; background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") 0.625rem center / 18px no-repeat; color: #0f172a; font-size: 0.875rem; }
+        .mn-search::placeholder { color: #64748b; }
+
+        /* worker cards */
+        #workerGrid { align-items: start; }
+        #workerGrid > div { background: #ffffff; border: 1px solid #e3e6ea; border-radius: 1rem; padding: 1rem; box-shadow: none; }
+        #workerGrid > div.border-amber-600 { background: #fffbeb; border-color: #e2a845; box-shadow: inset 0 4px 0 #f59e0b; }
+        #workerGrid > div.border-red-500 { background: #fef2f2; border-color: #dc2626; box-shadow: inset 0 5px 0 #dc2626, 0 0 0 1px #dc2626; }
+        #workerGrid > div.border-purple-500 { background: #faf5ff; border-color: #a21caf; box-shadow: inset 0 6px 0 #a21caf, 0 0 0 2px #a21caf; animation: mnAlarm 1.2s ease-in-out infinite; }
+        @keyframes mnAlarm { 50% { box-shadow: inset 0 6px 0 #a21caf, 0 0 0 7px rgba(162, 28, 175, 0.38); } }
+        #workerGrid h3 { color: #0f172a; font-size: 1rem; font-weight: 700; max-width: 11rem; }
+        #workerGrid h3:hover { color: #0f172a; text-decoration: underline; }
+        #workerGrid .uppercase { text-transform: none; }
+        #workerGrid .tracking-tighter, #workerGrid .tracking-wide, #workerGrid .tracking-wider { letter-spacing: normal; }
+        #workerGrid .text-slate-300 { color: #334155; }
+        #workerGrid .space-y-1 > .flex { align-items: baseline; gap: 0.75rem; padding: 0.125rem 0; }
+        #workerGrid .space-y-1 > .flex > span:first-child { color: #475569; font-size: 0.8125rem; flex-shrink: 0; }
+        #workerGrid .space-y-1 > .flex > span:last-child { text-align: right; font-size: 0.875rem; font-weight: 500; color: #0f172a; }
+        #workerGrid .truncate.w-32 { width: auto; min-width: 0; }
+        /* status and times: a solid pill for anything that needs a person, never fading in and out (the card's edge pulses instead) */
+        #workerGrid .mb-4 span.animate-pulse { animation: none; }
+        #workerGrid .mb-4 > .flex > span.text-purple-400 { background: #86198f; color: #ffffff; font-weight: 700; padding: 0.125rem 0.625rem; border-radius: 0.625rem; }
+        #workerGrid .mb-4 > .flex > span.text-red-500 { background: #b91c1c; color: #ffffff; font-weight: 700; padding: 0.125rem 0.625rem; border-radius: 0.625rem; }
+        #workerGrid .mb-4 > .flex > span.text-amber-400 { color: #78350f; font-weight: 700; }
+        #workerGrid .mb-4 > .flex > span.text-red-400 { color: #b91c1c; font-weight: 700; }
+        #workerGrid .border-dashed { border-color: #94a3b8; color: #334155; border-radius: 0.625rem; font-weight: 600; padding: 0.375rem 0.5rem; }
+        #workerGrid button[data-act="focus"], #workerGrid a.border { display: flex; align-items: center; justify-content: center; gap: 0.25rem; min-height: 42px; padding: 0; border-radius: 0.75rem; background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; font-size: 0.875rem; font-weight: 600; }
+        #workerGrid button[data-act="focus"]:hover, #workerGrid a.border:hover { background: #f8fafc; }
+        #workerGrid button[data-act="resolve"] { min-height: 46px; border-radius: 0.75rem; background: #166534; color: #ffffff; font-size: 0.875rem; font-weight: 700; box-shadow: none; }
+        #workerGrid .bg-red-900\/30 { background: #ffffff; border-color: #e9d5ff; border-radius: 0.75rem; padding: 0.75rem; font-size: 0.8125rem; }
+        #workerGrid .bg-red-900\/30 > .text-red-400 { color: #0f172a; font-weight: 700; }
+        #workerGrid .bg-red-900\/30 .text-slate-400 { color: #475569; font-size: 0.8125rem; font-weight: 400; }
+        #workerGrid .bg-red-900\/30 .text-white { color: #0f172a; font-weight: 600; }
+        #workerGrid .bg-red-900\/30 a { color: #1d4ed8; font-weight: 600; text-decoration: underline; font-size: 0.8125rem; }
+        #workerGrid .bg-amber-900\/30 { background: #fff6e5; border-color: #f3d9a6; color: #5c3b00; border-radius: 0.75rem; padding: 0.5rem; font-size: 0.8125rem; }
+        #workerGrid [id^="w3w_"] { color: #475569; }
+        #workerGrid [id^="w3w_"] a { color: #166534; font-weight: 600; }
+
+        /* map */
+        #mapView { border: 1px solid #e3e6ea; border-radius: 1rem; box-shadow: none; }
+        #mapView .leaflet-popup-content-wrapper { border-radius: 0.875rem; }
+        #mapView .leaflet-popup-content { font-family: 'Inter', sans-serif; font-size: 0.8125rem; color: #0f172a; }
+
+        /* right-hand list */
+        .mn-side-h { padding: 0.875rem 1rem 0.5rem; background: #ffffff; font-size: 0.9375rem; font-weight: 700; color: #0f172a; }
+        #eventLogList { padding: 0 1rem; }
+        #eventLogList > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.125rem 0.5rem; padding: 0.5rem 0; border-color: #eef0f2; font-size: 0.8125rem; }
+        #eventLogList > div > span { margin-left: 0; }
+        #eventLogList .text-gray-300 { color: #475569; }
+        #eventLogList .text-white { color: #0f172a; }
+        #eventLogList .rounded { padding: 0.0625rem 0.5rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; margin-left: auto; }
+        #eventLogList .text-red-400 { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+        #eventLogList .text-green-400 { background: #dcfce7; border-color: #86efac; color: #166534; }
+        #eventLogList .text-blue-400 { background: #dbeafe; border-color: #93c5fd; color: #1e3a8a; }
+        #eventLogList .text-slate-400 { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
+        .mn-side-btn { width: 100%; min-height: 48px; padding: 0 1rem; background: #ffffff; font-size: 0.875rem; font-weight: 600; color: #0f172a; text-align: left; display: flex; justify-content: space-between; align-items: center; }
+        #broadcastHistoryList { padding: 0 1rem 0.5rem; background: #ffffff; }
+        #broadcastHistoryList > div { border-color: #eef0f2; }
+        #broadcastHistoryList .text-gray-300 { color: #0f172a; }
+        #broadcastHistoryList .text-gray-400 { color: #475569; }
+        #broadcastHistoryList .text-blue-400 { color: #1d4ed8; }
+        #broadcastHistoryList .text-amber-400, #broadcastHistoryList .text-yellow-400 { color: #92400e; }
+        #broadcastHistoryList .text-red-400 { color: #b91c1c; }
+
+        /* boxes */
+        .mn-back { background: rgba(15, 23, 42, 0.55); }
+        .mn-box { width: 100%; background: #ffffff; color: #0f172a; border-radius: 1.5rem; box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25); padding: 1.5rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+        .mn-title { font-size: 1.25rem; font-weight: 700; color: #0f172a; }
+        .mn-text { font-size: 0.875rem; line-height: 1.45; color: #475569; }
+        .mn-lbl { display: block; font-size: 0.8125rem; font-weight: 600; color: #334155; margin: 0 0 0.25rem 0.125rem; }
+        .mn-in { width: 100%; background: #ffffff; color: #0f172a; border: 1px solid #64748b; border-radius: 0.75rem; padding: 0.75rem; font-size: 1rem; }
+        .mn-in::placeholder { color: #64748b; }
+        .mn-in:focus { border-color: #0f172a; box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.15); outline: none; }
+        .mn-ico { width: 48px; height: 48px; border-radius: 0.875rem; background: #eef2f6; color: #0f172a; display: flex; align-items: center; justify-content: center; }
+        .mn-ico.is-red { background: #fee2e2; color: #991b1b; }
+        .mn-ico.is-amber { background: #fff6e5; color: #8a5a00; }
+        #loginError { color: #b91c1c; }
+        #resolveModal input[type="radio"] { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; accent-color: #0f172a; }
+        #resExtendMins { border: 1px solid #64748b; border-radius: 0.5rem; padding: 0.125rem 0.25rem; background: #ffffff; color: #0f172a; }
+        #broadcastModal .broadcast-priority-btn { min-height: 44px; border-width: 1px; border-color: #cbd5e1; border-radius: 0.75rem; background: #ffffff; color: #334155; font-size: 0.875rem; font-weight: 600; }
+        #broadcastModal .broadcast-priority-btn.border-blue-500 { background: #0f172a; border-color: #0f172a; color: #ffffff; }
+        #broadcastModal .broadcast-priority-btn.border-amber-500 { background: #fff6e5; border-color: #b45309; color: #5c3b00; box-shadow: 0 0 0 1px #b45309; }
+        #broadcastModal .broadcast-priority-btn.border-red-500 { background: #fee2e2; border-color: #b91c1c; color: #991b1b; box-shadow: 0 0 0 1px #b91c1c; }
+        #broadcastPriorityNote { font-size: 0.8125rem; }
+        #broadcastPriorityNote.text-gray-400 { color: #475569; }
+        #broadcastPriorityNote.text-amber-400 { color: #92400e; }
+        #broadcastPriorityNote.text-red-400 { color: #b91c1c; }
+        #toast.hidden { display: block !important; }   /* the toast fades, so it is never display:none */
+        #toast { background: #0f172a; color: #ffffff; border-color: #0f172a; font-size: 0.875rem; font-weight: 600; padding: 0.75rem 1.25rem; border-radius: 0.875rem; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.28); bottom: 2.25rem; }
+        #offlineBanner { background: #b45309; color: #ffffff; font-size: 0.8125rem; font-weight: 600; letter-spacing: normal; text-transform: none; }
+        .mn-foot { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; background: #f5f6f8; border-top: 1px solid #e3e6ea; padding: 3px 1.25rem; text-align: right; font-size: 0.6875rem; color: #475569; }
+        @media (max-width: 1023px) { .log-area { flex-basis: 260px; } }
+        @media (prefers-reduced-motion: reduce) { #workerGrid > div.border-purple-500 { animation: none; } }
+        /* ── __22_ END */
     </style>
 </head>
 <body>
-
-<!-- Offline banner — shown when navigator.onLine is false -->
+<!-- Offline banner - shown when navigator.onLine is false -->
 <div id="offlineBanner" class="hidden" role="status" aria-live="polite">
-    ⚠ No network connection — monitoring paused
+    No network connection - monitoring paused
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════════════
@@ -111,34 +252,32 @@
 ═══════════════════════════════════════════════════════════════════════ -->
 
 <!-- Audio Gate / Login -->
-<div id="audioGate" class="audio-gate-layout bg-black/90 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <div class="bg-gray-800 border-2 border-blue-500 rounded-[2.5rem] shadow-2xl max-w-md w-full p-10 text-center">
-        <div class="text-7xl mb-6" aria-hidden="true">🛡️</div>
-        <h1 id="loginTitle" class="text-3xl font-black text-white mb-2 uppercase tracking-tight">Monitor Dashboard</h1>
-        <form onsubmit="unlockMonitor(event)" class="space-y-6">
+<div id="audioGate" class="audio-gate-layout" style="background:#f5f6f8" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="mn-box" style="max-width:400px;padding:2rem;box-shadow:0 12px 32px rgba(15,23,42,0.12);border:1px solid #e3e6ea">
+        <div class="mn-ico mb-4"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 7.9 7.5 9.5 4.4-1.6 7.5-4.9 7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h1 id="loginTitle" class="mn-title" style="font-size:1.5rem">Monitor Dashboard</h1>
+        <p class="mn-text mb-5">%%ORG_NAME%%</p>
+        <form onsubmit="unlockMonitor(event)" class="space-y-4">
             <input type="text" name="username" value="MonitorAdmin" autocomplete="username" class="hidden" aria-hidden="true">
             <label class="block text-left">
-                <span class="text-sm font-black text-gray-300 uppercase tracking-widest ml-1">Master Security Key</span>
+                <span class="mn-lbl">Master Security Key</span>
                 <input type="password" id="masterKeyInput"
                        autocomplete="current-password"
-                       class="w-full bg-gray-900 border-2 border-gray-700 rounded-2xl p-4 mt-2 text-center text-xl font-mono tracking-[0.4em] text-blue-400 focus:border-blue-500 outline-none transition-all"
+                       class="mn-in font-mono"
                        placeholder="••••••••" required>
             </label>
-            <button type="submit"
-                    class="w-full bg-blue-600 hover:bg-blue-500 text-white font-black py-5 rounded-2xl shadow-2xl text-xl transition transform active:scale-95 uppercase tracking-widest cursor-pointer">
-                Unlock Dashboard
-            </button>
+            <button type="submit" class="mn-main w-full cursor-pointer">Unlock Dashboard</button>
         </form>
-        <p id="loginError" class="text-red-500 text-xs font-bold mt-4 uppercase hidden" role="alert">Access Denied: Invalid Key</p>
+        <p id="loginError" class="text-red-500 text-sm font-semibold mt-4 hidden" role="alert">Access Denied: Invalid Key</p>
     </div>
 </div>
 
 <!-- Connection Lost overlay -->
-<div id="connectionOverlay" class="hidden fixed inset-0 z-[95] bg-gray-900/90 flex items-center justify-center backdrop-blur-md" role="alertdialog" aria-modal="true" aria-labelledby="connOverlayTitle" aria-live="assertive">
-    <div class="bg-gray-800 border-2 border-red-600 p-8 rounded-xl shadow-2xl text-center max-w-sm">
-        <div class="text-5xl mb-6 animate-pulse" aria-hidden="true">📡</div>
-        <h2 id="connOverlayTitle" class="text-3xl font-bold text-white mb-2">Connection Lost</h2>
-        <p class="text-red-400 font-mono text-sm uppercase">System Offline</p>
+<div id="connectionOverlay" class="hidden fixed inset-0 z-[95] mn-back flex items-center justify-center backdrop-blur-md p-4" role="alertdialog" aria-modal="true" aria-labelledby="connOverlayTitle" aria-live="assertive">
+    <div class="mn-box text-center" style="max-width:380px;border-top:8px solid #b91c1c">
+        <div class="mn-ico is-red mx-auto mb-4 animate-pulse"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 6-2.6M9 15.5a5 5 0 0 1 6 0M12 19h.01M3 3l18 18"/></svg></div>
+        <h2 id="connOverlayTitle" class="mn-title" style="font-size:1.5rem">Connection Lost</h2>
+        <p class="font-semibold mt-1" style="color:#991b1b">System Offline</p>
     </div>
 </div>
 
@@ -154,59 +293,56 @@
 </div>
 
 <!-- Resolve Emergency modal -->
-<div id="resolveModal" class="hidden fixed inset-0 z-40 bg-black/90 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="resolveModalTitle">
-    <div class="bg-gray-800 border-2 border-green-600 rounded-xl shadow-2xl max-w-md w-full p-6">
-        <h2 id="resolveModalTitle" class="text-2xl font-bold text-white mb-2">Resolve Emergency</h2>
-        <p class="text-gray-400 text-sm mb-4">Manual clear for: <span id="resWorkerNameDisplay" class="font-bold text-white"></span></p>
+<div id="resolveModal" class="hidden fixed inset-0 z-40 mn-back flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="resolveModalTitle">
+    <div class="mn-box max-w-md">
+        <h2 id="resolveModalTitle" class="mn-title">Resolve Emergency</h2>
+        <p class="mn-text mb-4">Manual clear for: <span id="resWorkerNameDisplay" class="font-bold" style="color:#0f172a"></span></p>
         <div class="space-y-4">
             <div>
-                <label class="block text-sm uppercase font-bold text-gray-300 mb-1">1. Type worker name to confirm</label>
-                <input type="text" id="resNameInput" placeholder="Type name exactly…"
-                       class="w-full bg-gray-900 border border-gray-600 rounded p-2 text-white">
+                <label for="resNameInput" class="mn-lbl">1. Type worker name to confirm</label>
+                <input type="text" id="resNameInput" placeholder="Type name exactly…" class="mn-in">
             </div>
             <div>
-                <label class="block text-sm uppercase font-bold text-gray-300 mb-1">2. Resolution Log</label>
-                <textarea id="resNoteInput" class="w-full bg-gray-900 border border-gray-600 rounded p-2 text-white h-24"
+                <label for="resNoteInput" class="mn-lbl">2. Resolution Log</label>
+                <textarea id="resNoteInput" class="mn-in h-24"
                           placeholder="Describe resolution (required)…"></textarea>
             </div>
             <!-- __14_: the supervisor says whether the worker has left (backend __53_) -->
             <fieldset>
-                <legend class="block text-sm uppercase font-bold text-gray-300 mb-2">3. Has the worker left?</legend>
-                <label class="flex items-start gap-2 text-sm text-white mb-2 cursor-pointer">
-                    <input type="radio" name="resOutcome" value="LEFT" id="resLeftRadio" class="mt-1">
+                <legend class="mn-lbl" style="margin-bottom:0.5rem">3. Has the worker left?</legend>
+                <label class="flex items-start gap-2.5 text-sm mb-3 cursor-pointer">
+                    <input type="radio" name="resOutcome" value="LEFT" id="resLeftRadio">
                     <span>Worker has left / visit is over - <b>close the visit</b></span>
                 </label>
-                <label class="flex items-start gap-2 text-sm text-white cursor-pointer">
-                    <input type="radio" name="resOutcome" value="ONSITE" id="resOnsiteRadio" class="mt-1">
+                <label class="flex items-start gap-2.5 text-sm cursor-pointer">
+                    <input type="radio" name="resOutcome" value="ONSITE" id="resOnsiteRadio">
                     <span>Still on site - <b>keep monitoring</b>, due out in
-                        <select id="resExtendMins" aria-label="Minutes until due out" class="bg-gray-900 border border-gray-600 rounded px-1 text-white">
+                        <select id="resExtendMins" aria-label="Minutes until due out">
                             <option value="10">10 min</option><option value="30">30 min</option><option value="60">60 min</option>
                         </select></span>
                 </label>
-                <p id="resDueNote" class="text-xs text-gray-400 mt-2"></p>
+                <p id="resDueNote" class="mn-text mt-2" style="font-size:0.8125rem"></p>
             </fieldset>
         </div>
         <div class="flex gap-3 mt-6">
-            <button onclick="closeResolve()" class="flex-1 bg-gray-700 text-white font-bold py-3 rounded">Cancel</button>
-            <button onclick="submitResolution()" id="resSubmitBtn" class="flex-1 bg-green-600 text-white font-bold py-3 rounded shadow-lg disabled:opacity-50">✅ MARK SAFE</button>
+            <button onclick="closeResolve()" class="mn-plain flex-1">Cancel</button>
+            <button onclick="submitResolution()" id="resSubmitBtn" class="mn-main flex-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Mark Safe</button>
         </div>
     </div>
 </div>
 
 <!-- Sign-out confirmation modal -->
-<div id="signOutModal" class="hidden fixed inset-0 z-[500] flex items-center justify-center bg-black/90 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="signOutModalTitle">
-    <div class="bg-gray-900 rounded-2xl border-2 border-red-600 p-8 max-w-sm w-[90%] text-center shadow-2xl">
-        <div class="text-5xl mb-4" aria-hidden="true">⚠️</div>
-        <h2 id="signOutModalTitle" class="text-xl font-black text-white mb-3">Sign Out of Monitor?</h2>
-        <p class="text-gray-300 text-sm font-bold mb-2">You will need the <span class="text-yellow-400">Master Key</span> to log back in.</p>
-        <p class="text-red-400 text-xs font-black uppercase tracking-wider mb-8">Do not proceed unless you have access to this key.</p>
+<div id="signOutModal" class="hidden fixed inset-0 z-[500] flex items-center justify-center mn-back p-4" role="dialog" aria-modal="true" aria-labelledby="signOutModalTitle">
+    <div class="mn-box" style="max-width:400px">
+        <div class="mn-ico is-amber mb-4"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17H2.5z"/><path d="M12 10v4M12 17.5h.01"/></svg></div>
+        <h2 id="signOutModalTitle" class="mn-title mb-2">Sign Out of Monitor?</h2>
+        <p class="mn-text mb-2">You will need the <b style="color:#0f172a">Master Key</b> to log back in.</p>
+        <p class="text-sm font-semibold mb-6" style="color:#991b1b">Do not proceed unless you have access to this key.</p>
         <div class="flex gap-3">
-            <button onclick="document.getElementById('signOutModal').classList.add('hidden')"
-                    class="flex-1 py-3 bg-gray-700 hover:bg-gray-600 text-white font-black rounded-xl transition">
+            <button onclick="document.getElementById('signOutModal').classList.add('hidden')" class="mn-plain flex-1">
                 Cancel
             </button>
-            <button onclick="resetKey()"
-                    class="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-black rounded-xl transition">
+            <button onclick="resetKey()" class="mn-danger flex-1">
                 Sign Out
             </button>
         </div>
@@ -217,36 +353,35 @@
 <div id="toast" class="hidden"></div>
 
 <!-- Broadcast modal -->
-<div id="broadcastModal" class="hidden fixed inset-0 z-40 bg-black/90 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="broadcastModalTitle">
-    <div class="bg-gray-800 border-2 border-yellow-500 rounded-xl shadow-2xl max-w-lg w-full p-6">
-        <h2 id="broadcastModalTitle" class="text-2xl font-bold text-white mb-1">📢 Broadcast to Workers</h2>
-        <p class="text-gray-400 text-xs mb-4">Choose who gets it - everyone, a group or one worker - and how urgent it is. Workers acknowledge it in the app.</p>
+<div id="broadcastModal" class="hidden fixed inset-0 z-40 mn-back flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="broadcastModalTitle">
+    <div class="mn-box max-w-lg">
+        <h2 id="broadcastModalTitle" class="mn-title mb-1">Broadcast to Workers</h2>
+        <p class="mn-text mb-4">Choose who gets it - everyone, a group or one worker - and how urgent it is. Workers acknowledge it in the app.</p>
 
         <!-- __15_: who gets it -->
         <div class="mb-4">
-            <label for="broadcastTarget" class="block text-sm uppercase font-bold text-gray-300 mb-2">Send to</label>
-            <select id="broadcastTarget" onchange="setBroadcastTarget(this.value)"
-                    class="w-full bg-gray-900 border border-gray-600 rounded p-2 text-white text-sm focus:border-yellow-500 outline-none">
+            <label for="broadcastTarget" class="mn-lbl">Send to</label>
+            <select id="broadcastTarget" onchange="setBroadcastTarget(this.value)" class="mn-in">
                 <option value="ALL">All workers</option>
             </select>
-            <p id="broadcastTargetNote" class="text-xs text-gray-400 mt-1"></p>
+            <p id="broadcastTargetNote" class="mn-text mt-1" style="font-size:0.8125rem"></p>
         </div>
 
         <!-- Priority selector -->
         <div class="mb-4">
-            <label class="block text-sm uppercase font-bold text-gray-300 mb-2">Priority Level</label>
+            <label class="mn-lbl">Priority Level</label>
             <div class="flex gap-2">
                 <button onclick="setBroadcastPriority('NORMAL')" id="bpNormal"
                         class="broadcast-priority-btn flex-1 py-2 rounded text-xs font-bold border-2 border-blue-500 text-blue-400 bg-blue-900/20">
-                    📋 Normal
+                    Normal
                 </button>
                 <button onclick="setBroadcastPriority('URGENT')" id="bpUrgent"
                         class="broadcast-priority-btn flex-1 py-2 rounded text-xs font-bold border-2 border-gray-600 text-gray-400">
-                    ⚠️ Urgent
+                    Urgent
                 </button>
                 <button onclick="setBroadcastPriority('EMERGENCY')" id="bpEmergency"
                         class="broadcast-priority-btn flex-1 py-2 rounded text-xs font-bold border-2 border-gray-600 text-gray-400">
-                    🚨 Emergency
+                    Emergency
                 </button>
             </div>
             <p id="broadcastPriorityNote" class="text-xs mt-2 text-gray-400" aria-live="polite"></p>
@@ -254,25 +389,23 @@
 
         <!-- Message -->
         <div class="mb-5">
-            <label class="block text-sm uppercase font-bold text-gray-300 mb-1">Message</label>
+            <label for="broadcastMessage" class="mn-lbl">Message</label>
             <textarea id="broadcastMessage" maxlength="500" rows="4"
-                      class="w-full bg-gray-900 border border-gray-600 rounded p-3 text-white text-sm resize-none focus:border-yellow-500 outline-none transition"
+                      class="mn-in resize-none"
                       placeholder="e.g. Severe weather warning - all field staff return to base immediately."
                       oninput="updateBroadcastCount()"></textarea>
-            <div class="flex justify-between mt-1">
-                <span class="text-sm text-gray-400">Workers will see this in their Safety Hub notices.</span>
-                <span class="text-xs text-gray-400"><span id="broadcastCount">0</span>/500</span>
+            <div class="flex justify-between gap-3 mt-1 mn-text" style="font-size:0.8125rem">
+                <span>Workers will see this in their Safety Hub notices.</span>
+                <span><span id="broadcastCount">0</span>/500</span>
             </div>
         </div>
 
         <!-- Action buttons -->
         <div class="flex gap-3">
-            <button onclick="closeBroadcast()"
-                    class="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 rounded transition">
+            <button onclick="closeBroadcast()" class="mn-plain flex-1">
                 Cancel
             </button>
-            <button onclick="submitBroadcast()" id="broadcastSendBtn"
-                    class="flex-1 bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-3 rounded shadow-lg transition disabled:opacity-50">
+            <button onclick="submitBroadcast()" id="broadcastSendBtn" class="mn-main flex-1">
                 <span id="broadcastSendLabel">📢 Send to All Workers</span>
             </button>
         </div>
@@ -282,90 +415,76 @@
 <!-- ═══════════════════════════════════════════════════════════════════
      HEADER BAR
 ═══════════════════════════════════════════════════════════════════════ -->
-<header class="border-b border-black/20 px-4 py-2 flex items-center justify-between flex-shrink-0 gap-3 flex-wrap" style="background-color: var(--brand-primary)">
+<div class="mn-band" aria-hidden="true"></div>
+<header class="mn-head flex items-center justify-between flex-shrink-0 flex-wrap">
 
     <!-- Left: identity + live counters -->
-    <div class="flex items-center gap-4 min-w-0">
-        <!-- Organisation logo -->
-        <img src="%%LOGO_URL%%"
-             alt="%%ORG_NAME%%"
-             onerror="this.style.display='none'"
-             class="h-8 w-8 rounded object-contain flex-shrink-0"
-             style="background:transparent">
-        <span class="font-black text-sm uppercase tracking-widest whitespace-nowrap text-brand">%%ORG_NAME%%</span>
-        <span id="serverStatus" class="text-xs font-bold whitespace-nowrap text-brand" style="opacity:0.6">● CONNECTING</span>
-        <div class="flex items-center gap-1.5 text-xs whitespace-nowrap">
-            <span class="text-sm" style="color:var(--text-on-primary);opacity:0.85">Active:</span>
-            <span id="activeCount" class="font-black text-green-400">0</span>
-            <span class="mx-1" style="color:var(--text-on-primary);opacity:0.4">|</span>
-            <span class="text-sm" style="color:var(--text-on-primary);opacity:0.85">Alerts:</span>
-            <span id="alertCount" class="font-black text-red-400">0</span>
-            <span class="mx-1" style="color:var(--text-on-primary);opacity:0.4">|</span>
-            <span class="text-sm" style="color:var(--text-on-primary);opacity:0.85">Stale:</span>
-            <span id="staleCount" class="font-black text-amber-400">0</span>
+    <div class="flex items-center gap-x-4 gap-y-2 min-w-0 flex-wrap">
+        <div class="flex items-center gap-3">
+            <!-- Organisation logo -->
+            <span class="mn-logo"><img src="%%LOGO_URL%%" alt="" onerror="this.parentNode.style.display='none'"></span>
+            <div>
+                <div class="mn-org">%%ORG_NAME%%</div>
+                <div class="mn-sub">
+                    <span id="serverStatus">Connecting</span>
+                    <span id="connectionStatus" class="text-xs font-black hidden" role="status" aria-live="polite"></span>
+                    <span id="lastUpdate" aria-live="polite"></span>
+                </div>
+            </div>
         </div>
-        <span id="connectionStatus" class="text-xs font-black hidden" role="status" aria-live="polite"></span>
-        <span id="lastUpdate" class="text-xs whitespace-nowrap" style="color:var(--text-on-primary);opacity:0.6" aria-live="polite"></span>
+        <div class="mn-counts">
+            <span class="mn-count"><span class="mn-dot" style="background:#16a34a"></span>Active <b id="activeCount">0</b></span>
+            <span class="mn-count"><span class="mn-dot" style="background:#a21caf"></span>Alerts <b id="alertCount">0</b></span>
+            <span class="mn-count"><span class="mn-dot" style="background:#f59e0b"></span>Stale <b id="staleCount">0</b></span>
+        </div>
     </div>
 
     <!-- Right: controls -->
     <div class="flex items-center gap-2 flex-wrap">
 
         <!-- Audio arm button -->
-        <button id="btnAudioToggle" onclick="toggleAudioInit()" aria-label="Toggle audio alerts"
-                class="flex items-center gap-1.5 bg-gray-800 px-3 py-1.5 rounded border border-gray-600 text-xs font-black uppercase tracking-widest text-gray-300 hover:bg-gray-700 transition shadow">
-            <span id="audioIcon">🔈</span> Audio: <span id="audioStatus" class="text-red-500">Locked</span>
+        <button id="btnAudioToggle" onclick="toggleAudioInit()" aria-label="Toggle audio alerts" class="mn-btn">
+            <span id="audioIcon" aria-hidden="true">🔈</span> Audio: <span id="audioStatus" class="text-red-500">Locked</span>
         </button>
 
         <!-- Mute/unmute toggle (active once armed) -->
-        <button id="btnAudio" onclick="toggleAudio()"
-                class="hidden items-center gap-1.5 bg-gray-800 px-3 py-1.5 rounded border border-gray-600 text-xs font-black uppercase tracking-widest text-gray-300 hover:bg-gray-700 transition shadow">
+        <button id="btnAudio" onclick="toggleAudio()" class="hidden mn-btn">
             🔊 Sound On
         </button>
 
         <!-- Filter buttons -->
-        <div class="flex bg-gray-800 rounded-lg p-1 border border-gray-600">
+        <div class="mn-seg" role="group" aria-label="Which visits to show">
             <button onclick="setFilter('ACTIVE')" id="btnFilterActive"
-                    class="filter-btn px-3 py-1 rounded text-xs font-bold btn-brand text-white shadow">🟢 Active</button>
+                    class="filter-btn px-3 py-1 rounded text-xs font-bold btn-brand text-white shadow">Active</button>
             <button onclick="setFilter('ALL')" id="btnFilterAll"
-                    class="filter-btn px-3 py-1.5 rounded text-sm font-bold text-gray-400">📋 All</button>
+                    class="filter-btn px-3 py-1 rounded text-xs font-bold text-gray-400">All</button>
         </div>
 
         <!-- View toggle -->
-        <div class="flex bg-gray-800 rounded-lg p-1 border border-gray-600">
+        <div class="mn-seg" role="group" aria-label="Grid or map">
             <button onclick="toggleView('GRID')" id="btnGrid"
-                    class="px-3 py-1 rounded text-xs font-bold bg-gray-600 text-white shadow">⊞ Grid</button>
+                    class="px-3 py-1 rounded text-xs font-bold bg-gray-600 text-white shadow">Grid</button>
             <button onclick="toggleView('MAP')" id="btnMap"
-                    class="px-3 py-1.5 rounded text-sm font-bold text-gray-400">🗺️ Map</button>
+                    class="px-3 py-1 rounded text-xs font-bold text-gray-400">Map</button>
         </div>
 
         <!-- Search -->
-        <input type="text" id="searchBox" placeholder="Filter…" aria-label="Filter workers"
-               class="bg-gray-800 text-white text-sm border border-gray-600 rounded-lg pl-3 pr-2 py-1.5 w-28"
+        <input type="text" id="searchBox" placeholder="Filter…" aria-label="Filter workers" class="mn-search"
                onkeyup="renderGrid()">
 
         <!-- Export -->
-        <button onclick="exportSystemLog()" aria-label="Export system log"
-                class="text-xs text-blue-400 bg-gray-800 border border-gray-700 px-3 py-1.5 rounded hover:bg-gray-700 transition font-bold">
-            📊 Export
-        </button>
-
-        <!-- Broadcast -->
-        <button onclick="openBroadcast()" aria-label="Open broadcast panel"
-                class="text-xs text-yellow-400 bg-gray-800 border border-yellow-700 px-3 py-1.5 rounded hover:bg-yellow-900/40 transition font-bold">
-            📢 Broadcast
-        </button>
+        <button onclick="exportSystemLog()" aria-label="Export system log" class="mn-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Export</button>
 
         <!-- Sign out -->
-        <button onclick="confirmSignOut()"
-                class="text-xs text-gray-300 bg-gray-800 border border-gray-700 px-3 py-1.5 rounded hover:bg-gray-700 transition font-bold">
-            🔑 Sign Out
-        </button>
+        <button onclick="confirmSignOut()" class="mn-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg>Sign Out</button>
+
+        <!-- Broadcast -->
+        <button onclick="openBroadcast()" aria-label="Open broadcast panel" class="mn-main"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h3l9 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M19.5 9a4 4 0 0 1 0 6M8 15v4h3"/></svg>Broadcast</button>
     </div>
 </header>
 
 <!-- __18_: shown only when the feed says the escalation engine (checkOverdueVisits) has stopped or never run -->
-<div id="engineBanner" class="hidden flex-shrink-0 px-4 py-2 text-sm font-bold text-white text-center" style="background:#b91c1c" role="alert" aria-live="assertive"></div>
+<div id="engineBanner" class="hidden flex-shrink-0 px-5 py-2.5 text-sm font-bold text-white text-center" style="background:#b91c1c" role="alert" aria-live="assertive"></div>
 
 <!-- ═══════════════════════════════════════════════════════════════════
      MAIN LAYOUT
@@ -373,29 +492,26 @@
 <main class="main-layout" aria-label="Worker monitoring dashboard">
     <div class="grid-area">
         <div id="workerGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" role="list" aria-label="Active workers"></div>
-        <div id="mapView" class="hidden h-full w-full rounded-xl overflow-hidden shadow-inner border border-gray-700 bg-gray-900" aria-label="Worker location map"></div>
+        <div id="mapView" class="hidden h-full w-full overflow-hidden" aria-label="Worker location map"></div>
     </div>
     <aside class="log-area" aria-label="Current status per visit">
-        <div class="p-2 bg-gray-800 border-b border-gray-700 font-bold text-sm text-gray-400 uppercase tracking-wider sticky top-0" aria-hidden="true">
+        <div class="mn-side-h sticky top-0" aria-hidden="true">
             Current Status per Visit
         </div>
-        <div id="eventLogList" class="flex-1 overflow-y-auto px-2 py-2 space-y-1" role="log" aria-label="Event log" aria-live="polite"></div>
+        <div id="eventLogList" class="flex-1 overflow-y-auto" role="log" aria-label="Event log" aria-live="polite"></div>
         <!-- Sent Broadcasts: from the server (backend __55_), or this tab only with an older backend -->
-        <div class="border-t border-gray-700 flex-shrink-0">
-            <button onclick="toggleBroadcastHistory()"
-                    class="w-full p-2 bg-gray-800 text-xs font-bold text-gray-300 uppercase tracking-wider text-left flex justify-between items-center hover:bg-gray-750 transition">
-                <span>📢 Sent Broadcasts</span>
+        <div class="flex-shrink-0" style="border-top:1px solid #e3e6ea">
+            <button onclick="toggleBroadcastHistory()" class="mn-side-btn">
+                <span>Sent Broadcasts</span>
                 <span id="broadcastHistoryToggle">▸</span>
             </button>
-            <div id="broadcastHistoryList" class="hidden px-2 py-1 space-y-1 max-h-56 overflow-y-auto bg-gray-900/50"></div>
+            <div id="broadcastHistoryList" class="hidden space-y-1 max-h-56 overflow-y-auto"></div>
         </div>
     </aside>
 </main>
 
 <!-- Build version footer -->
-<div style="position:fixed;bottom:0;left:0;right:0;z-index:5;background:#0f172a;border-top:1px solid #1e293b;padding:3px 12px;text-align:right;">
-    <span style="font-size:10px;color:#334155;font-family:monospace;letter-spacing:0.05em;">%%ORG_NAME%% Safety Monitor &nbsp;·&nbsp; %%BUILD_VERSION%%</span>
-</div>
+<div class="mn-foot">%%ORG_NAME%% Safety Monitor &nbsp;·&nbsp; %%BUILD_VERSION%% &nbsp;·&nbsp; monitor__22_</div>
 
 <script data-cfasync="false">
 // ============================================================================
