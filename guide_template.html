@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Worker Safety App Guide, template version 14, written for worker build 59 -->
+<!-- Worker Safety App Guide, template version 15, written for worker build 59 -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -337,7 +337,7 @@
     <div class="gps-row"><span class="gps-dot g-green"></span><span><strong>Three green bars, "GPS":</strong> the position is accurate to about 20 metres or better.</span></div>
     <div class="gps-row"><span class="gps-dot g-amber"></span><span><strong>Two or three amber bars, "GPS" or "WiFi":</strong> usable, but less exact.</span></div>
     <div class="gps-row"><span class="gps-dot g-red"></span><span><strong>One red bar, "IP":</strong> the phone only has a rough idea of where you are. Move outside or near a window.</span></div>
-    <p>Tap the pill to switch the word between the method and the accuracy in metres (for example "+/-12m"). It shows "idle" when the app has not needed your position for a minute. The app takes a position only during a visit, a trip set-up, a trip or an alarm.</p>
+    <p>Tap the pill to switch the word between the method and the accuracy in metres (for example "+/-12m"). It shows "idle" when the app has not needed your position for a minute. The app takes a position only during a visit, a trip set-up, a trip or an alarm, or when you tap a GPS button.</p>
 
     <h3>Choosing a place</h3>
     <p>Tap a place in the list. A tick shows it is chosen, and the banner at the foot says "On-site visit at" and the place name. Tap <strong>Change</strong> on that banner to pick a different place. The place you pick next sets its own Grace time (a place with the highest risk level sets None), so check it again.</p>
@@ -813,7 +813,7 @@
     <p>You can also save a different number of minutes for one place, in that place's <strong>Site Safety Information</strong> box (see <a href="#home">section 3</a>).</p>
 
     <h3 id="vehicle">Vehicle checks</h3>
-    <p>The app may show vehicle items in the "things to check" row. They go by two dates that your administrator keeps for you: when your last vehicle check was, and when the vehicle's %%VEHICLE_TERM%% runs out. The app's own boxes may say "WOF" where this guide says %%VEHICLE_TERM%%. They mean one thing. What you may see:</p>
+    <p>The app may show vehicle items in the "things to check" row. They go by two dates: your last vehicle check, which updates when you send the form, and the day the vehicle's %%VEHICLE_TERM%% runs out, which your organisation keeps. The app's own boxes may say "WOF" where this guide says %%VEHICLE_TERM%%. They mean one thing. What you may see:</p>
     <ul>
         <li><strong>Vehicle check needed:</strong> "There is no vehicle check on record for you yet."</li>
         <li><strong>Vehicle check overdue:</strong> your last check was more than 120 days ago.</li>
@@ -856,11 +856,14 @@
     <div class="tip"><p><strong>Agree a code phrase.</strong> Before your first visit, agree a short phrase with your contacts that sounds ordinary but means "I am not free to talk". Keep it private. The app has no setting for it.</p></div>
 
     <h3>What the app sends, and when</h3>
+    <p>Your position is sent when it counts, not all through a normal visit. It is sent when:</p>
     <ul>
-        <li><strong>A standard visit:</strong> before the due time, the app does not send your position on a timer. It sends it with a welfare-check answer or an alarm, when you finish with End Visit, and at the start of a visit to Somewhere else or to a place you added yourself. The phone checks where it is every few minutes and keeps the latest, ready for these. If welfare checks are on, it sends short "still here" signals with no position in the minutes before each check. Once overdue, it sends your position at once and then every 5 minutes.</li>
-        <li><strong>A trip:</strong> your position about every 2 minutes.</li>
-        <li><strong>A visit with no grace time:</strong> in the last 15 minutes before the due time, a small signal every 2 minutes that you are still there. It carries no position.</li>
+        <li><strong>You are overdue:</strong> straight away, then every few minutes.</li>
+        <li><strong>An alarm is on:</strong> every few minutes until it is cleared.</li>
+        <li><strong>You are on a trip:</strong> about every 2 minutes.</li>
+        <li><strong>You do something that uses it:</strong> answer a welfare check, tap a GPS button, send a test alert, finish a visit or a trip, or start a visit at Somewhere else or a place you added yourself.</li>
     </ul>
+    <p>The rest of the time, your phone checks where it is every few minutes during a visit and keeps the latest position ready. It may also send a short "still here" signal, with no position in it.</p>
 
     <h2 id="sms">13b. Text messages (SMS)</h2>
     <p>Your organisation may also send a text message to your contacts when an alarm goes off. It is automatic. You do not need to do anything.</p>
@@ -885,7 +888,7 @@
         <li><strong>Call Emergency Contact</strong>: shows your contact's name and number. Tap it to call.</li>
     </ul>
     <p>These two buttons show for an overdue alarm or an unanswered welfare check. They do not show for an SOS or a shake alert.</p>
-    <p>On an overdue alarm or an unanswered welfare check, the screen also shows the last position the phone has, near the top, just above the big timer. On an overdue alarm it sits under the red label. The line gives the latitude and longitude, the what3words address if your organisation uses it, and how old the position is, for example "just now" or "18 min ago - may be out of date". It is green when the position is recent and amber when it is older. If the phone has no position it says "No location yet". This line is not shown after an SOS or a shake alert.</p>
+    <p>On an overdue alarm or an unanswered welfare check, the screen also shows the last position the phone has, near the top, just above the big timer. The line gives the latitude and longitude, the what3words address if your organisation uses it, and how old the position is, for example "just now" or "18 min ago - may be out of date". It is green when the position is recent and amber when it is older. If the phone has no position it says "No location yet". This line is not shown after an SOS or a shake alert.</p>
 
     <h3>Confirming you are safe</h3>
     <ol class="step-list">
