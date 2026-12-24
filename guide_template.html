@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Worker Safety App Guide, template version 15, written for worker build 59 -->
+<!-- Worker Safety App Guide, template version 18, written for worker build 61 -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -301,7 +301,7 @@
             <h3>The top bar</h3>
             <ul>
                 <li>Your organisation's logo (or its initials) and name, with "Kia ora" and your first name under it.</li>
-                <li>The <strong>GPS</strong> pill. Its bars and word show how the phone found you (see below).</li>
+                <li>The <strong>GPS</strong> pill. Its bars and word show how well the phone has found you (see below).</li>
                 <li>The <strong>Safety Hub</strong> button (see <a href="#hub">section 9</a>).</li>
                 <li>The <strong>Settings</strong> button (see <a href="#settings">section 10</a>).</li>
             </ul>
@@ -333,11 +333,11 @@
     </div>
 
     <h3>The GPS pill</h3>
-    <p>The bars show how well the phone has found you. The word beside them shows how:</p>
+    <p>The bars show how well the phone has found you. The word beside them follows the accuracy, so treat "WiFi" or "IP" as a sign of a rougher position.</p>
     <div class="gps-row"><span class="gps-dot g-green"></span><span><strong>Three green bars, "GPS":</strong> the position is accurate to about 20 metres or better.</span></div>
     <div class="gps-row"><span class="gps-dot g-amber"></span><span><strong>Two or three amber bars, "GPS" or "WiFi":</strong> usable, but less exact.</span></div>
     <div class="gps-row"><span class="gps-dot g-red"></span><span><strong>One red bar, "IP":</strong> the phone only has a rough idea of where you are. Move outside or near a window.</span></div>
-    <p>Tap the pill to switch the word between the method and the accuracy in metres (for example "+/-12m"). It shows "idle" when the app has not needed your position for a minute. The app takes a position only during a visit, a trip set-up, a trip or an alarm, or when you tap a GPS button.</p>
+    <p>Tap the pill to switch between this word and the accuracy in metres (for example "+/-12m"). It shows "--" or "idle" when the app is not using your position. The app takes a position during a visit, a trip or an alarm, while you set one up (for example when you open Somewhere else or tap a place you added yourself), and when you tap a GPS button. If you switch on Advanced GPS monitoring, it can also keep checking while no visit is running.</p>
 
     <h3>Choosing a place</h3>
     <p>Tap a place in the list. A tick shows it is chosen, and the banner at the foot says "On-site visit at" and the place name. Tap <strong>Change</strong> on that banner to pick a different place. The place you pick next sets its own Grace time (a place with the highest risk level sets None), so check it again.</p>
@@ -533,9 +533,9 @@
         <li>When you have finished, slide the bottom button. It reads <strong>Enter Report</strong> if the place needs a report, or <strong>End Visit</strong> if it does not.</li>
         <li>If a report is needed, the <strong>Visit Report</strong> page opens. Fill it in. Questions marked as required must be answered. If you miss one, the app lists them.</li>
         <li>Slide <strong>Submit &amp; End</strong> to send the report and finish. Tap <strong>Cancel</strong> to go back to your visit.</li>
-        <li>The app says "Visit ended - departure recorded." The home screen opens at the top.</li>
+        <li>After a report the app says "Safety Session Completed". After <strong>End Visit</strong> it says "Visit ended - departure recorded." The home screen opens at the top.</li>
     </ol>
-    <p>Once the 2-minute warning before an alarm has gone, or while an alarm is on, sliding to end the visit asks for your PIN first. The app says "Safety PIN required - alarm imminent" or "Clear alarm with PIN first".</p>
+    <p>Once the 2-minute warning before an alarm has gone, or while an alarm is on, sliding to end the visit asks for your PIN first. The app says "Safety PIN required - alarm imminent" or "Clear alarm with PIN first". On the report page, <strong>Submit &amp; End</strong> also asks for your PIN while an alarm is on.</p>
     <div class="mock-with-text">
         <div>
             <p>This page is used for other forms too. Its title shows the form's name. In the middle of a visit it reads "Update:" and the form's name. The slider changes to match: <strong>Submit &amp; Start</strong> (a form before the visit), <strong>Send Update</strong> (in the middle of a visit) or <strong>Submit Form</strong> (a form from the library on its own).</p>
@@ -727,7 +727,7 @@
     <p>Tap <strong>Done</strong> when you finish.</p>
 
     <h3>Location and battery</h3>
-    <p>There is one choice here: <strong>Advanced GPS monitoring</strong>. It follows your position all the time during a visit. It uses more battery.</p>
+    <p>There is one choice here: <strong>Advanced GPS monitoring</strong>. Leave it off. The words beside the switch say it follows your position all the time during a visit, but in this version it makes no difference to a visit. Your phone already checks where you are (see <a href="#sends">section 13</a>). Switched on, it can keep checking while no visit is running, which uses battery.</p>
 
     <h3>My places</h3>
     <p>Places you added yourself live on this phone. To move them to a new phone, tap <strong>Export my places</strong> on the old one. The app copies a code. On the new phone, tap <strong>Import places</strong>, paste the code where it says "Paste the export code from your old phone below.", and tap <strong>Import</strong>. The app says how many places it copied. If you have none of your own, it says "No places of your own to export".</p>
@@ -813,7 +813,7 @@
     <p>You can also save a different number of minutes for one place, in that place's <strong>Site Safety Information</strong> box (see <a href="#home">section 3</a>).</p>
 
     <h3 id="vehicle">Vehicle checks</h3>
-    <p>The app may show vehicle items in the "things to check" row. They go by two dates: your last vehicle check, which updates when you send the form, and the day the vehicle's %%VEHICLE_TERM%% runs out, which your organisation keeps. The app's own boxes may say "WOF" where this guide says %%VEHICLE_TERM%%. They mean one thing. What you may see:</p>
+    <p>The app may show vehicle items in the "things to check" row. They go by two dates. One is your last vehicle check, which updates when you send the form. The other is the day the vehicle's %%VEHICLE_TERM%% runs out, which your organisation keeps. If the form asks for that date, your answer may replace it. The app's own boxes may say "WOF" where this guide says %%VEHICLE_TERM%%. They mean one thing. What you may see:</p>
     <ul>
         <li><strong>Vehicle check needed:</strong> "There is no vehicle check on record for you yet."</li>
         <li><strong>Vehicle check overdue:</strong> your last check was more than 120 days ago.</li>
@@ -836,7 +836,7 @@
         <li><strong>iPhone:</strong> allow ntfy to get through Do Not Disturb or your usual Focus, and switch on Time Sensitive if you see that switch.</li>
         <li><strong>iPhone:</strong> the phone's mute switch silences ntfy. A contact with the switch on will get alerts with no sound.</li>
     </ul>
-    <p>After your contact has done the steps, send a test: Settings, <strong>Help and support</strong>, <strong>Send a test to my contacts</strong>. Ask them to check it arrived with their phone locked. The test goes to the contacts you set yourself. It does not go to an escalation contact your organisation set. If your primary contact has no email address, the app says nothing was sent. Add an email for them in <strong>Emergency contacts</strong>.</p>
+    <p>After your contact has done the steps, send a test: Settings, <strong>Help and support</strong>, <strong>Send a test to my contacts</strong>. Ask them to check it arrived with their phone locked. The test goes to the contacts you set yourself. It does not go to an escalation contact your organisation set. If your primary contact has no email address, the test goes only to an escalation contact you set yourself. If nobody it can go to has an email address, the app tells you, and nothing is sent. Add an email address for them in <strong>Emergency contacts</strong>.</p>
 
     <h3>What your contacts receive</h3>
     <p>The title says what has happened and who it is about. For example, for a worker called Sam Example:</p>
@@ -847,7 +847,7 @@
         <tr><td>CRITICAL TIMING - OVERDUE NOW (due 3:15 pm) - Sam Example</td><td>A visit with no grace time is late. SECOND ALERT - CRITICAL TIMING and FINAL NOTICE - CRITICAL TIMING follow 5 and 10 minutes later.</td></tr>
         <tr><td>WELFARE CHECK NOT ANSWERED (3:15 pm) - Sam Example</td><td>A welfare check was not answered in time.</td></tr>
         <tr><td>EMERGENCY - WELFARE CHECK NOT ANSWERED (3:15 pm) - Sam Example</td><td>The same alert at the final automatic stage.</td></tr>
-        <tr><td>PANIC / SOS - MANUAL ALARM - Sam Example</td><td>The worker pressed SOS.</td></tr>
+        <tr><td>PANIC / SOS - MANUAL ALARM - Sam Example</td><td>The worker pressed SOS or used the shake alert.</td></tr>
         <tr><td>DURESS - SILENT ALARM - Sam Example</td><td>A silent alarm raised by the worker.</td></tr>
     </table>
     <p>An alert may include a button to call the worker and a button to open a map. Not every alert has them. A DURESS alert has no call button, and neither does any alert that follows one. The alert also gives the place, its address and the time the worker was due, when the app has them. Later alerts for that visit may say that the worker's safety is still unresolved.</p>
@@ -855,15 +855,21 @@
 
     <div class="tip"><p><strong>Agree a code phrase.</strong> Before your first visit, agree a short phrase with your contacts that sounds ordinary but means "I am not free to talk". Keep it private. The app has no setting for it.</p></div>
 
-    <h3>What the app sends, and when</h3>
-    <p>Your position is sent when it counts, not all through a normal visit. It is sent when:</p>
+    <h3 id="sends">What the app sends, and when</h3>
+    <p>Your position goes to your organisation when it counts, not all through an on-site visit. It is sent when:</p>
     <ul>
         <li><strong>You are overdue:</strong> straight away, then every few minutes.</li>
-        <li><strong>An alarm is on:</strong> every few minutes until it is cleared.</li>
-        <li><strong>You are on a trip:</strong> about every 2 minutes.</li>
-        <li><strong>You do something that uses it:</strong> answer a welfare check, tap a GPS button, send a test alert, finish a visit or a trip, or start a visit at Somewhere else or a place you added yourself.</li>
+        <li><strong>An alarm is on:</strong> straight away, or as soon as your phone finds you. Then every few minutes until it is cleared.</li>
+        <li><strong>You are on a trip:</strong> at the start, about every 2 minutes on the way, and at the end. When you open the Travel Report, your route is sent to work out the distance. It is sent again with the report, along with where you started and where you went.</li>
+        <li><strong>You check in:</strong> tap <strong>I'm OK</strong> or <strong>Check in now</strong>.</li>
+        <li><strong>You start a visit</strong> at Somewhere else or a place you added yourself, if your phone can find you.</li>
+        <li><strong>You finish with End Visit.</strong> An on-site visit that ends with a report does not send your position.</li>
+        <li><strong>You send a form</strong> or a report in which you tapped <strong>Capture GPS</strong>.</li>
+        <li><strong>You send a test to your contacts.</strong> If your phone still holds a position, for example from an earlier visit, your contacts see it in the test.</li>
     </ul>
-    <p>The rest of the time, your phone checks where it is every few minutes during a visit and keeps the latest position ready. It may also send a short "still here" signal, with no position in it.</p>
+    <p>Separately, if you tap <strong>Send Emergency Email Direct</strong> on an alarm screen, your phone's email app can send your contacts a map link.</p>
+    <p>During a visit, your phone also checks where it is every 5 to 10 minutes, or more often if you are moving. It keeps the latest position ready to send. It may send a short "still here" signal, with no position in it.</p>
+    <p>All of this works only while your phone lets the app run, so keep the app open. With no signal, positions are saved on your phone and sent when the signal returns.</p>
 
     <h2 id="sms">13b. Text messages (SMS)</h2>
     <p>Your organisation may also send a text message to your contacts when an alarm goes off. It is automatic. You do not need to do anything.</p>
@@ -884,17 +890,18 @@
     <h3>The alarm screen: extra buttons</h3>
     <p>When an overdue alarm goes off, or a welfare check goes unanswered, two backup buttons show on the visit screen:</p>
     <ul>
-        <li><strong>Send Emergency Email Direct</strong> ("Backup - bypasses app, opens your email"): opens your phone's email app with a message ready to send to your contact.</li>
-        <li><strong>Call Emergency Contact</strong>: shows your contact's name and number. Tap it to call.</li>
+        <li><strong>Send Emergency Email Direct</strong> ("Backup - bypasses app, opens your email"): opens your phone's email app with a message ready to send to your contact, or to both contacts if both have an email address. If the app has a position, the message holds a map link to it and says when it was taken, or that the time is not known. If the app has only the place where your trip or visit started, the message says so. When you can, tell your contact where you are. Nothing goes until you press send in your email app.</li>
+        <li><strong>Call Emergency Contact</strong>: shows your contact's name and number. Tap it to open your phone's dialler with the number filled in, then start the call.</li>
     </ul>
-    <p>These two buttons show for an overdue alarm or an unanswered welfare check. They do not show for an SOS or a shake alert.</p>
+    <p>These two buttons show for an overdue alarm or an unanswered welfare check. They do not show for an SOS or a shake alert. If the screen is dim, slide <strong>Wake</strong> to see them. You may need to scroll down. If the app closes and you open it again while the alarm is on, they come back, and so does the position line below.</p>
+    <p>If a box, a form or a report is open when that alarm goes off, the alarm screen takes its place. What you typed is kept, and it comes back after you enter your PIN. It is lost if you close the app. If you open the PIN box by mistake, tap <strong>Back</strong> to return to the two buttons.</p>
     <p>On an overdue alarm or an unanswered welfare check, the screen also shows the last position the phone has, near the top, just above the big timer. The line gives the latitude and longitude, the what3words address if your organisation uses it, and how old the position is, for example "just now" or "18 min ago - may be out of date". It is green when the position is recent and amber when it is older. If the phone has no position it says "No location yet". This line is not shown after an SOS or a shake alert.</p>
 
     <h3>Confirming you are safe</h3>
     <ol class="step-list">
         <li><strong>An overdue alarm</strong> (you are past your due time and the alarm has gone off): a green <strong>Hold to Confirm Safe</strong> button takes the place of the end-of-visit slider. It may take a few seconds to appear. Hold it for about 1.5 seconds.</li>
-        <li><strong>An SOS, a shake alert or an unanswered welfare check before your due time:</strong> there is no green button. Tap any button on the visit screen, for example <strong>Extend</strong>, and the PIN box opens.</li>
-        <li>A box asks you to <strong>Enter PIN</strong>. Type your PIN and tap <strong>Confirm</strong>. If the PIN is wrong, it says "Incorrect PIN". A wrong PIN sends nothing.</li>
+        <li><strong>An SOS, a shake alert or an unanswered welfare check before your due time:</strong> there is no green button. Tap <strong>Extend</strong> or <strong>Forms</strong> on the visit screen, and the PIN box opens.</li>
+        <li>A box asks you to <strong>Enter PIN</strong>. Type your PIN and tap <strong>Confirm</strong>. If the PIN is wrong, it says "Incorrect PIN". A wrong PIN sends nothing. <strong>Back</strong> closes the box and changes nothing: an alarm stays on.</li>
         <li>When you confirm safe, the contacts who were alerted get an "All Clear" message.</li>
     </ol>
     <p>Your visit keeps going after you confirm safe. If you were already past your due time, the due time moves to 10 minutes from now. Extend the visit or end it before that, or the alarm will go off again.</p>
@@ -907,7 +914,7 @@
                 <div style="padding:26px 16px 14px;text-align:center;">
                     <div style="font-size:12px;font-weight:700;margin-bottom:14px;">Enter PIN</div>
                     <div class="m-dots" style="font-size:16px;color:#cbd5e1;margin-bottom:14px;">&bull; &bull; &bull; &bull;</div>
-                    <div style="background:#1e293b;border-radius:8px;padding:8px;color:#e2e8f0;font-weight:700;">Confirm</div>
+                    <div style="display:flex;gap:8px;"><div style="flex:1;background:#374151;border-radius:8px;padding:8px;color:#d1d5db;font-weight:700;">Back</div><div style="flex:2;background:#1e293b;border-radius:8px;padding:8px;color:#e2e8f0;font-weight:700;">Confirm</div></div>
                 </div>
             </div></div>
             <p class="mock-caption">The PIN box</p>
